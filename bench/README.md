@@ -14,7 +14,7 @@ For each rate the script starts fresh fake backends and a fresh gateway, so
 every run begins with cold caches. It replays the same trace with the same
 arrival seed, so the only things that change are the policy and the rate.
 Settings can be overridden with environment variables (`NUM_BACKENDS`,
-`SEED`, `WARMUP`, `BACKEND_FLAGS`, `TRACE_FLAGS`).
+`SEED`, `WARMUP`, `BACKEND_FLAGS`, `TRACE_FLAGS`, `GATEWAY_FLAGS`).
 
 Each sweep directory contains:
 
@@ -24,7 +24,7 @@ Each sweep directory contains:
 | `rate-<r>.csv` | raw results, one row per request (the source of truth) |
 | `rate-<r>.summary.json` | summary computed by loadgen from the raw results |
 | `sweep.csv` | the summaries side by side, from `bench/collect.py` |
-| `gateway-<r>.log` | gateway log for that run |
+| `gateway-<r>.log` | gateway log for that run (for `prefix`, ends with its decision counts) |
 
 Traces aren't stored. `tracegen` is deterministic, so `trace_flags` in
 `meta.json` regenerates the exact trace.

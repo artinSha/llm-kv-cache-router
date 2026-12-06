@@ -27,6 +27,8 @@ WARMUP=${WARMUP:-200}
 BACKEND_FLAGS=${BACKEND_FLAGS:-"-prefill-per-token 100us -decode-per-token 10ms -max-concurrency 16 -cache-blocks 8192"}
 # Trace shape (tracegen defaults unless set).
 TRACE_FLAGS=${TRACE_FLAGS:-"-seed 1 -sessions 200 -concurrent-sessions 32"}
+# Extra gateway flags, e.g. "-load-factor 1.5" for the prefix policy.
+GATEWAY_FLAGS=${GATEWAY_FLAGS:-""}
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 BIN="$ROOT/bin"
@@ -53,6 +55,7 @@ cat > "$OUT/meta.json" <<EOF
   "warmup": $WARMUP,
   "backend_flags": "$BACKEND_FLAGS",
   "trace_flags": "$TRACE_FLAGS",
+  "gateway_flags": "$GATEWAY_FLAGS",
   "git_commit": "$(git -C "$ROOT" rev-parse HEAD)$(git -C "$ROOT" diff HEAD --quiet || echo "-dirty")",
   "date": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
   "machine": "$(uname -sm), $(sysctl -n hw.ncpu 2>/dev/null || nproc) CPUs",
@@ -87,7 +90,8 @@ for rate in "${RATES[@]}"; do
     PIDS+=($!)
     backends+=("b$i=http://127.0.0.1:$port")
   done
-  "$BIN/gateway" -addr "127.0.0.1:$GATEWAY_PORT" -policy "$POLICY" \
+  # shellcheck disable=SC2086
+  "$BIN/gateway" -addr "127.0.0.1:$GATEWAY_PORT" -policy "$POLICY" $GATEWAY_FLAGS \
     -backends "$(IFS=,; echo "${backends[*]}")" 2>"$OUT/gateway-$rate.log" &
   PIDS+=($!)
 
