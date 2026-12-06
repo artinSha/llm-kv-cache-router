@@ -165,10 +165,6 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_request_error", "messages must not be empty")
 		return
 	}
-	if req.Stream {
-		writeError(w, http.StatusBadRequest, "invalid_request_error", "streaming not supported yet")
-		return
-	}
 
 	j, err := s.admit(r.Context(), req.Model, openai.RenderChat(&req), req.OutputLimit())
 	if err != nil {
@@ -176,6 +172,10 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 	}
 	defer j.release()
 
+	if req.Stream {
+		s.streamChat(w, r, j, req.StreamOptions != nil && req.StreamOptions.IncludeUsage)
+		return
+	}
 	if err := sleepUntil(r.Context(), j.tokenReadyAt(j.outputTokens-1)); err != nil {
 		return
 	}
@@ -198,10 +198,6 @@ func (s *Server) handleCompletion(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_request_error", err.Error())
 		return
 	}
-	if req.Stream {
-		writeError(w, http.StatusBadRequest, "invalid_request_error", "streaming not supported yet")
-		return
-	}
 	maxTokens := 0
 	if req.MaxTokens != nil {
 		maxTokens = *req.MaxTokens
@@ -213,6 +209,10 @@ func (s *Server) handleCompletion(w http.ResponseWriter, r *http.Request) {
 	}
 	defer j.release()
 
+	if req.Stream {
+		s.streamCompletion(w, r, j, req.StreamOptions != nil && req.StreamOptions.IncludeUsage)
+		return
+	}
 	if err := sleepUntil(r.Context(), j.tokenReadyAt(j.outputTokens-1)); err != nil {
 		return
 	}
