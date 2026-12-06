@@ -1,0 +1,33 @@
+{
+  "policy": "roundrobin",
+  "rate": 50,
+  "gateway_flags": "",
+  "kill_at_s": 20.044,
+  "restart_at_s": null,
+  "requests": 1943,
+  "errors": 8,
+  "errors_in_flight_at_kill": 8,
+  "errors_sent_after_kill": 0,
+  "last_failed_sent_vs_kill_s": -0.028,
+  "error_kinds": [
+    [
+      "stream error: upstream stream ended unexpectedly: unexpected EOF",
+      8
+    ]
+  ],
+  "ttft_p99_ms_before_kill": 249.0,
+  "ttft_p99_ms_first_5s_after_kill": 223.2,
+  "ttft_p99_ms_after_that": 227.6,
+  "gateway_events": [
+    {
+      "t": 20.047,
+      "event": "circuit breaker opened",
+      "backend": "b1"
+    },
+    {
+      "t": 21.847,
+      "event": "backend down",
+      "backend": "b1"
+    }
+  ]
+}
