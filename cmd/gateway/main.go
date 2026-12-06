@@ -31,8 +31,13 @@ func main() {
 	addr := flag.String("addr", ":8000", "listen address")
 	backendsFlag := flag.String("backends", "",
 		"comma-separated backends, each URL or id=URL (id defaults to host:port)")
-	policy := flag.String("policy", "roundrobin", "routing policy: roundrobin, leastload-requests, leastload-tokens")
+	policy := flag.String("policy", "roundrobin", "routing policy: roundrobin, leastload-requests, leastload-tokens, prefix")
 	blockSize := flag.Int("block-size", prefix.DefaultBlockSize, "tokens per prefix block; match the backends' cache block size")
+	pcfg := router.DefaultPrefixConfig()
+	flag.Float64Var(&pcfg.LoadFactor, "load-factor", pcfg.LoadFactor,
+		"prefix policy: how far above average load a backend may go (>= 1); higher favours cache reuse")
+	flag.IntVar(&pcfg.MinMatchBlocks, "min-match-blocks", pcfg.MinMatchBlocks, "prefix policy: shortest cache match to follow, in blocks")
+	flag.IntVar(&pcfg.IndexBlocks, "index-blocks", pcfg.IndexBlocks, "prefix policy: assumed cache size per backend, in blocks")
 	flag.Parse()
 
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
@@ -45,7 +50,7 @@ func main() {
 	if err != nil {
 		fail("invalid -backends", "err", err)
 	}
-	rt, err := newRouter(*policy)
+	rt, err := newRouter(*policy, pcfg)
 	if err != nil {
 		fail("invalid -policy", "err", err)
 	}
@@ -81,15 +86,26 @@ func main() {
 		ids[i] = b.ID
 	}
 	log.Info("gateway listening", "addr", *addr, "policy", rt.Name(), "backends", ids)
+	if *policy == "prefix" {
+		log.Info("prefix settings", "load_factor", pcfg.LoadFactor,
+			"min_match_blocks", pcfg.MinMatchBlocks, "index_blocks", pcfg.IndexBlocks)
+	}
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Error("server failed", "err", err)
 		os.Exit(1)
 	}
 	<-drained
+
+	// Record how the prefix policy made its choices, for benchmark notes.
+	if p, ok := rt.(*router.PrefixAware); ok {
+		d := p.Decisions()
+		log.Info("prefix decisions", "match", d.Match, "hashed", d.Hashed,
+			"no_blocks", d.NoBlocks, "overruled", d.Overruled)
+	}
 }
 
 // newRouter builds the routing policy named on the command line.
-func newRouter(name string) (router.Router, error) {
+func newRouter(name string, pcfg router.PrefixConfig) (router.Router, error) {
 	switch name {
 	case "roundrobin":
 		return router.NewRoundRobin(), nil
@@ -97,6 +113,11 @@ func newRouter(name string) (router.Router, error) {
 		return router.NewLeastLoaded(router.InFlightRequests), nil
 	case "leastload-tokens":
 		return router.NewLeastLoaded(router.InFlightTokens), nil
+	case "prefix":
+		if pcfg.LoadFactor < 1 {
+			return nil, fmt.Errorf("-load-factor must be at least 1")
+		}
+		return router.NewPrefixAware(pcfg), nil
 	}
 	return nil, fmt.Errorf("unknown policy %q", name)
 }
