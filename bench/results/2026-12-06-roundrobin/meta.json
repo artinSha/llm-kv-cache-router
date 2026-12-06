@@ -1,0 +1,13 @@
+{
+  "policy": "roundrobin",
+  "rates": [10,20,30,40,50,60,80],
+  "num_backends": 4,
+  "arrival_seed": 1,
+  "warmup": 200,
+  "backend_flags": "-prefill-per-token 100us -decode-per-token 10ms -max-concurrency 16 -cache-blocks 8192",
+  "trace_flags": "-seed 1 -sessions 200 -concurrent-sessions 32",
+  "git_commit": "79757eebe6e64b89da001930b98f73b78ed9ac62",
+  "date": "2026-12-06T20:18:56Z",
+  "machine": "Darwin arm64, 12 CPUs",
+  "go": "go1.27.4"
+}
