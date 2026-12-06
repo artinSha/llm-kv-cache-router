@@ -75,6 +75,7 @@ type Server struct {
 	slots  chan struct{}
 	nextID atomic.Uint64
 	faults *faultState
+	stats  stats
 }
 
 // New returns a server with the given config.
@@ -93,6 +94,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/chat/completions", s.handleChat)
 	mux.HandleFunc("POST /v1/completions", s.handleCompletion)
 	mux.HandleFunc("GET /health", s.handleHealth)
+	mux.HandleFunc("GET /stats", s.handleStats)
 	mux.HandleFunc("GET /admin/faults", s.handleFaults)
 	mux.HandleFunc("PUT /admin/faults", s.handleFaults)
 	return mux
@@ -135,7 +137,9 @@ var errInjected = errors.New("injected failure")
 // It returns errInjected if fault injection fails the request, or the
 // context's error if the client went away while queued.
 func (s *Server) admit(ctx context.Context, model, prompt string, maxTokens int) (*job, error) {
+	s.stats.requests.Add(1)
 	if s.faults.shouldFail() {
+		s.stats.injectedErrors.Add(1)
 		return nil, errInjected
 	}
 
@@ -145,15 +149,20 @@ func (s *Server) admit(ctx context.Context, model, prompt string, maxTokens int)
 		maxTokens = s.cfg.DefaultMaxTokens
 	}
 
+	s.stats.waiting.Add(1)
 	select {
 	case s.slots <- struct{}{}:
+		s.stats.waiting.Add(-1)
 	case <-ctx.Done():
+		s.stats.waiting.Add(-1)
 		return nil, ctx.Err()
 	}
 
 	hit := s.cache.Access(hashes)
 	cached := hit * s.cfg.BlockSize
 	uncached := len(tokens) - cached
+	s.stats.promptTokens.Add(int64(len(tokens)))
+	s.stats.cachedTokens.Add(int64(cached))
 	slow := s.faults.get().SlowFactor
 	prefill := time.Duration(float64(uncached) * float64(s.cfg.PrefillPerToken) * slow)
 	decode := time.Duration(float64(s.cfg.DecodePerToken) * slow)

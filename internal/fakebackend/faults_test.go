@@ -93,3 +93,22 @@ func TestFaultsAreClamped(t *testing.T) {
 		t.Fatalf("got %+v, want error_rate 1, slow_factor 1", f)
 	}
 }
+
+func TestStatsCountCacheHits(t *testing.T) {
+	srv := httptest.NewServer(New(testConfig()).Handler())
+	defer srv.Close()
+
+	post(t, srv, "/v1/chat/completions", chatBody("a", ""))
+	post(t, srv, "/v1/chat/completions", chatBody("b", ""))
+
+	resp, err := http.Get(srv.URL + "/stats")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var st Stats
+	json.NewDecoder(resp.Body).Decode(&st)
+	if st.Requests != 2 || st.CachedTokens == 0 || st.CacheHitRate <= 0 || st.CacheHitRate >= 1 {
+		t.Fatalf("unexpected stats: %+v", st)
+	}
+}
