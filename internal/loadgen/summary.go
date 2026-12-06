@@ -17,45 +17,43 @@ type Latency struct {
 	Max  float64 `json:"max_ms"`
 }
 
-// Summary aggregates the non-warmup results of one run.
+// Summary sums up one run, leaving out warmup requests.
 type Summary struct {
-	// Label names the run, typically the routing policy.
+	// Label names the run, usually after the routing policy.
 	Label string `json:"label"`
-	// TargetRate is the configured request rate (requests/second).
+	// TargetRate is the requested rate (requests per second).
 	TargetRate float64 `json:"target_rate"`
 
-	Requests int `json:"requests"` // non-warmup requests scheduled
+	Requests int `json:"requests"` // measured requests
 	OK       int `json:"ok"`
 	Errors   int `json:"errors"`  // includes Dropped
-	Dropped  int `json:"dropped"` // dropped by the generator at max in-flight
+	Dropped  int `json:"dropped"` // skipped by the generator (see Config.MaxInFlight)
 
-	// DurationSec spans from the first measured request's scheduled send
-	// to the last one's completion.
+	// DurationSec runs from the first measured request's planned send to
+	// the last one's completion.
 	DurationSec float64 `json:"duration_sec"`
-	// Throughput is successful requests per second over DurationSec.
+	// Throughput is successful requests per second.
 	Throughput float64 `json:"throughput_rps"`
-	// OutputTokensPerSec is generated tokens per second over DurationSec.
+	// OutputTokensPerSec is generated tokens per second.
 	OutputTokensPerSec float64 `json:"output_tokens_per_sec"`
 
-	// TTFT is over all successful requests; TTFTAgent and TTFTOneShot
-	// split it by request kind, because cache-aware routing should help
-	// agent turns most and may cost one-shot requests something.
+	// Time to first token, overall and split by request kind: a routing
+	// policy can help conversation turns while hurting single questions.
 	TTFT        Latency `json:"ttft"`
 	TTFTAgent   Latency `json:"ttft_agent"`
 	TTFTOneShot Latency `json:"ttft_oneshot"`
 	E2E         Latency `json:"e2e"`
 
-	// CacheHitRate is cached prompt tokens / prompt tokens, as reported
-	// by the backends, over successful requests.
+	// CacheHitRate is the share of prompt tokens the backends reported as
+	// found in their cache.
 	CacheHitRate float64 `json:"cache_hit_rate"`
 
-	// MaxSendLagMs is the worst lateness of the generator itself. If it
-	// is large relative to TTFT, the generator was overloaded and the
-	// run should not be trusted.
+	// MaxSendLagMs is how late the generator was at worst. If it's large
+	// compared with TTFT, the generator couldn't keep up; distrust the run.
 	MaxSendLagMs float64 `json:"max_send_lag_ms"`
 }
 
-// Summarize aggregates results, skipping warmup ones.
+// Summarize sums up results, skipping warmup ones.
 func Summarize(label string, targetRate float64, results []Result) Summary {
 	s := Summary{Label: label, TargetRate: targetRate}
 	var (
@@ -116,8 +114,8 @@ func Summarize(label string, targetRate float64, results []Result) Summary {
 	return s
 }
 
-// latency computes percentiles with the nearest-rank method: p99 is an
-// actual observed value, with no interpolation.
+// latency computes percentiles. Each reported value is one that was
+// actually measured (no averaging between neighbours).
 func latency(ds []time.Duration) Latency {
 	if len(ds) == 0 {
 		return Latency{}
@@ -137,7 +135,8 @@ func latency(ds []time.Duration) Latency {
 	}
 }
 
-// percentile returns the nearest-rank p-th percentile of sorted values.
+// percentile returns the p-th percentile of sorted values: the smallest
+// value with at least p% of values at or below it.
 func percentile(sorted []time.Duration, p float64) time.Duration {
 	rank := int(math.Ceil(p / 100 * float64(len(sorted))))
 	return sorted[max(rank-1, 0)]

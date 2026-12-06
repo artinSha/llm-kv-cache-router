@@ -12,33 +12,23 @@ import (
 
 // Config describes one load-generation run.
 type Config struct {
-	// BaseURL is the gateway (or a single backend), e.g. http://localhost:8000.
-	BaseURL string
-	// Records are replayed in order; record i is sent at arrival i.
-	Records []trace.Record
-	// Rate is the mean request rate in requests/second.
-	Rate float64
-	// Seed fixes the arrival schedule.
-	Seed uint64
-	// Warmup is the number of leading requests sent but marked as warmup,
-	// so they can be left out of summaries. They fill caches from cold
-	// and let connections get established.
-	Warmup int
-	// MaxInFlight caps outstanding requests. When it's reached, a
-	// scheduled request is dropped (recorded as an error) rather than
-	// delayed, because delaying would turn this into a closed-loop test.
-	// It exists only to protect the machine running the generator.
-	MaxInFlight int
-	// RequestTimeout bounds each request. Defaults to 5 minutes.
-	RequestTimeout time.Duration
+	BaseURL string         // where to send, e.g. http://localhost:8000
+	Records []trace.Record // sent in order
+	Rate    float64        // average requests per second
+	Seed    uint64         // fixes the send times
+	Warmup  int            // first N requests are sent but left out of summaries
+	// MaxInFlight protects the machine running the generator. A request
+	// due while this many are unfinished is skipped and counted as an
+	// error, not delayed, since delaying would hide the system's slowness.
+	MaxInFlight    int
+	RequestTimeout time.Duration // per request (default 5 minutes)
 }
 
-// ErrDropped is the Result.Err of a request dropped at MaxInFlight.
+// ErrDropped is the error recorded for a request skipped at MaxInFlight.
 const ErrDropped = "dropped: load generator at max in-flight"
 
-// Run replays cfg.Records at their scheduled times and returns one Result
-// per record, in trace order. Cancelling ctx stops new sends and cancels
-// outstanding requests.
+// Run sends cfg.Records at their planned times and returns one Result per
+// request sent, in trace order. Cancelling ctx stops the run.
 func Run(ctx context.Context, cfg Config) []Result {
 	if cfg.MaxInFlight <= 0 {
 		cfg.MaxInFlight = 4096
@@ -75,7 +65,7 @@ func Run(ctx context.Context, cfg Config) []Result {
 			defer inFlight.Add(-1)
 			reqCtx, cancel := context.WithTimeout(ctx, cfg.RequestTimeout)
 			defer cancel()
-			// Each goroutine writes only its own slot: no lock needed.
+			// Each goroutine writes only its own entry, so no lock is needed.
 			results[i] = sendOne(reqCtx, client, cfg.BaseURL, rec, start, scheduled)
 			results[i].Warmup = i < cfg.Warmup
 		})
@@ -84,8 +74,8 @@ func Run(ctx context.Context, cfg Config) []Result {
 	return results[:sent]
 }
 
-// newTransport allows as many connections as requests in flight, so the
-// generator never queues requests on its own side.
+// newTransport allows one connection per unfinished request, so requests
+// never wait inside the generator.
 func newTransport(maxConns int) *http.Transport {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.MaxIdleConns = maxConns

@@ -7,16 +7,15 @@ import (
 	"time"
 )
 
-// csvHeader lists the per-request CSV columns. Times are milliseconds.
+// csvHeader lists the CSV columns. Times are in milliseconds.
 var csvHeader = []string{
 	"index", "kind", "session", "turn", "warmup", "backend", "status",
 	"scheduled_ms", "send_lag_ms", "ttft_ms", "e2e_ms",
 	"prompt_tokens", "cached_tokens", "output_tokens", "error",
 }
 
-// WriteCSV writes one row per request. This raw data is the source of
-// truth for a run: summaries and plots are recomputed from it, never
-// edited by hand.
+// WriteCSV writes one row per request. This raw data is the record of a
+// run; summaries and plots are computed from it, never edited by hand.
 func WriteCSV(w io.Writer, results []Result) error {
 	cw := csv.NewWriter(w)
 	if err := cw.Write(csvHeader); err != nil {
