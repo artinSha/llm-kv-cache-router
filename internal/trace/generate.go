@@ -30,7 +30,11 @@ type GenConfig struct {
 	// the same agent product.
 	AgentTypes         int
 	SystemPromptTokens int
-	ToolsTokens        int
+	// ToolsTokens is the total size of the tool *descriptions*. The JSON
+	// structure of the 8 tool definitions adds about 520 tokens on top,
+	// because the tokenizer makes every punctuation character a token.
+	// Real tool schemas are similarly punctuation-heavy.
+	ToolsTokens int
 
 	// UserTokens is the mean size of a user message (a task or a tool
 	// result); AssistantTokens the mean size of an assistant reply kept
@@ -48,7 +52,8 @@ type GenConfig struct {
 }
 
 // DefaultGenConfig is a moderate agent workload: 4 agent products with
-// ~2.5k-token shared prefixes, sessions of 4–12 turns, 20% one-shot traffic.
+// ~3k-token shared prefixes (1.5k system prompt, ~1.5k tools including
+// JSON structure), sessions of 4–12 turns, 20% one-shot traffic.
 func DefaultGenConfig() GenConfig {
 	return GenConfig{
 		Seed:               1,
@@ -202,7 +207,8 @@ func (g *generator) body(msgs []openai.ChatMessage, tools json.RawMessage) json.
 }
 
 // tools builds a JSON tool-definition array for an agent type, with about
-// ToolsTokens tokens of description spread across 8 tools.
+// ToolsTokens tokens of description spread across 8 tools, plus ~520
+// tokens of JSON structure.
 func (g *generator) tools(agentType int) json.RawMessage {
 	const n = 8
 	type fn struct {

@@ -26,7 +26,7 @@ func main() {
 	flag.IntVar(&cfg.MaxTurns, "max-turns", cfg.MaxTurns, "maximum turns per session")
 	flag.IntVar(&cfg.AgentTypes, "agent-types", cfg.AgentTypes, "distinct system prompt + tools sets")
 	flag.IntVar(&cfg.SystemPromptTokens, "system-tokens", cfg.SystemPromptTokens, "mean system prompt size in tokens")
-	flag.IntVar(&cfg.ToolsTokens, "tools-tokens", cfg.ToolsTokens, "approximate tool definitions size in tokens")
+	flag.IntVar(&cfg.ToolsTokens, "tools-tokens", cfg.ToolsTokens, "tool description tokens; JSON structure adds ~520 more")
 	flag.IntVar(&cfg.UserTokens, "user-tokens", cfg.UserTokens, "mean user message size in tokens")
 	flag.IntVar(&cfg.AssistantTokens, "assistant-tokens", cfg.AssistantTokens, "mean assistant reply size in tokens")
 	flag.Float64Var(&cfg.OneShotFraction, "oneshot-fraction", cfg.OneShotFraction, "fraction of requests that are one-shot chats")
