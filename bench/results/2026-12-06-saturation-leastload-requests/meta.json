@@ -1,0 +1,13 @@
+{
+  "policy": "leastload-requests",
+  "rates": [40,60,80,90,100,120],
+  "num_backends": 4,
+  "arrival_seed": 1,
+  "warmup": 200,
+  "backend_flags": "-prefill-per-token 100us -decode-per-token 10ms -max-concurrency 16 -cache-blocks 8192",
+  "trace_flags": "-seed 1 -sessions 200 -concurrent-sessions 32",
+  "git_commit": "39d343c32637e76777bafaf5047e0d0496e2e53b",
+  "date": "2026-12-06T20:30:45Z",
+  "machine": "Darwin arm64, 12 CPUs",
+  "go": "go1.27.4"
+}
