@@ -2,25 +2,23 @@ package router
 
 import "sync/atomic"
 
-// RoundRobin sends request n to candidates[n % len(candidates)]. It ignores
-// the prompt entirely, which makes it the baseline: requests from one agent
-// session spread across every backend, so each backend recomputes the
-// shared prefix and the KV cache helps little.
+// RoundRobin takes backends in turn: a, b, c, a, b, c, ...
+//
+// It's the baseline the other policies are compared against. It ignores
+// the prompt, so the turns of one conversation land on different backends
+// and each backend has to process the shared history again.
 type RoundRobin struct {
 	next atomic.Uint64
 }
 
-// NewRoundRobin returns a round-robin policy starting at the first candidate.
+// NewRoundRobin returns a round-robin policy.
 func NewRoundRobin() *RoundRobin {
 	return &RoundRobin{}
 }
 
 func (r *RoundRobin) Name() string { return "roundrobin" }
 
-// Pick returns the next backend in rotation. An atomic counter keeps it
-// lock-free and safe for concurrent use. If the candidate list changes size
-// (a backend fails or joins) the rotation shifts, which is fine: round-robin
-// only promises an even spread over time.
+// Pick returns the next backend in turn.
 func (r *RoundRobin) Pick(_ *Request, candidates []*Backend) (*Backend, error) {
 	if len(candidates) == 0 {
 		return nil, ErrNoBackends
