@@ -1,11 +1,6 @@
-// Package openai holds the subset of the OpenAI wire format that this
-// project reads or writes.
-//
-// The gateway forwards request bodies to backends unchanged, so it only
-// decodes the fields it needs for routing (the prompt, model, stream flag).
-// The fake backend uses the same types to build responses. Fields we don't
-// use are left out on purpose. Supporting everything the API accepts is not
-// the goal.
+// Package openai defines the parts of the OpenAI API format (see
+// docs/GLOSSARY.md) that this project reads or writes. Fields the project
+// doesn't use are left out on purpose.
 package openai
 
 import (
@@ -17,9 +12,8 @@ import (
 type ChatCompletionRequest struct {
 	Model    string        `json:"model"`
 	Messages []ChatMessage `json:"messages"`
-	// Tools are kept as raw JSON. Agent workloads send the same tool
-	// definitions every turn, and they're part of the prompt the model
-	// sees, so they count toward the shared prefix.
+	// Tools are descriptions of functions the model may call. They're part
+	// of the prompt, so they're kept (as raw JSON) for prompt matching.
 	Tools               json.RawMessage `json:"tools,omitempty"`
 	MaxTokens           *int            `json:"max_tokens,omitempty"`
 	MaxCompletionTokens *int            `json:"max_completion_tokens,omitempty"`
@@ -27,8 +21,8 @@ type ChatCompletionRequest struct {
 	StreamOptions       *StreamOptions  `json:"stream_options,omitempty"`
 }
 
-// OutputLimit returns the requested maximum output tokens, preferring the
-// newer max_completion_tokens field, or 0 if neither is set.
+// OutputLimit returns the requested maximum reply length in tokens, or 0
+// if not set. The newer max_completion_tokens field wins over max_tokens.
 func (r *ChatCompletionRequest) OutputLimit() int {
 	switch {
 	case r.MaxCompletionTokens != nil:
@@ -40,8 +34,7 @@ func (r *ChatCompletionRequest) OutputLimit() int {
 }
 
 // CompletionRequest is the body of POST /v1/completions. Only a single
-// string prompt is supported; the API also allows arrays of prompts or of
-// token IDs, which agent workloads don't use.
+// text prompt is supported (the API also allows lists).
 type CompletionRequest struct {
 	Model         string         `json:"model"`
 	Prompt        string         `json:"prompt"`
@@ -52,7 +45,7 @@ type CompletionRequest struct {
 
 // StreamOptions controls extra streaming output.
 type StreamOptions struct {
-	// IncludeUsage asks for a final chunk carrying token usage.
+	// IncludeUsage asks for a last event with token counts.
 	IncludeUsage bool `json:"include_usage"`
 }
 
@@ -60,15 +53,14 @@ type StreamOptions struct {
 type ChatMessage struct {
 	Role    string         `json:"role"`
 	Content MessageContent `json:"content"`
-	// ToolCalls and ToolCallID are kept raw: we only need them as prompt
-	// text, never as structured data.
+	// ToolCalls and ToolCallID are only needed as prompt text, so they're
+	// kept as raw JSON.
 	ToolCalls  json.RawMessage `json:"tool_calls,omitempty"`
 	ToolCallID string          `json:"tool_call_id,omitempty"`
 }
 
-// MessageContent is a message's text. The API accepts either a plain
-// string or an array of content parts; both decode to the joined text.
-// Non-text parts (images, audio) are ignored.
+// MessageContent is a message's text. The API sends either a string or a
+// list of parts; both become plain text here. Non-text parts are ignored.
 type MessageContent string
 
 func (c *MessageContent) UnmarshalJSON(data []byte) error {
@@ -106,9 +98,8 @@ type Usage struct {
 	PromptTokensDetails *PromptTokensDetails `json:"prompt_tokens_details,omitempty"`
 }
 
-// PromptTokensDetails breaks down prompt tokens. CachedTokens is how many
-// prompt tokens were served from the backend's prefix cache. vLLM reports
-// it too, which lets benchmarks measure the real cache hit rate.
+// PromptTokensDetails says how many prompt tokens the server found in its
+// cache. vLLM reports this too, so benchmarks can measure real cache hits.
 type PromptTokensDetails struct {
 	CachedTokens int `json:"cached_tokens"`
 }
@@ -137,7 +128,7 @@ type ResponseText struct {
 	Content string `json:"content"`
 }
 
-// ChatCompletionChunk is one SSE event of a streaming chat response.
+// ChatCompletionChunk is one event of a streamed chat reply.
 type ChatCompletionChunk struct {
 	ID      string            `json:"id"`
 	Object  string            `json:"object"` // "chat.completion.chunk"
@@ -147,16 +138,16 @@ type ChatCompletionChunk struct {
 	Usage   *Usage            `json:"usage,omitempty"`
 }
 
-// ChatChunkChoice is one choice inside a streaming chat chunk.
-// FinishReason is null until the last content chunk.
+// ChatChunkChoice is the content of one streamed chat event.
+// FinishReason is null except in the last event.
 type ChatChunkChoice struct {
 	Index        int          `json:"index"`
 	Delta        ResponseText `json:"delta"`
 	FinishReason *string      `json:"finish_reason"`
 }
 
-// Completion is a /v1/completions response. The same shape is used for
-// streaming chunks, with Text holding one piece of output.
+// Completion is a /v1/completions reply. Streamed events use the same
+// shape, each holding one piece of the text.
 type Completion struct {
 	ID      string             `json:"id"`
 	Object  string             `json:"object"` // "text_completion"

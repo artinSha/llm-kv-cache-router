@@ -6,15 +6,13 @@ import (
 	"strings"
 )
 
-// RenderChat flattens a chat request into the text a model would see, so
-// it can be tokenized for prefix hashing.
+// RenderChat turns a chat request into one block of text, so it can be
+// split into tokens and compared with other prompts.
 //
-// A real backend applies the model's chat template, which we don't know
-// here. That doesn't matter as long as rendering is deterministic and keeps
-// order: tools first (templates usually put them in the system prompt),
-// then messages in order. A conversation that grows by appending messages
-// then renders to text that grows by appending, so earlier turns stay a
-// shared prefix.
+// Real servers format chats in their own model-specific way. That doesn't
+// matter here as long as the same request always gives the same text and
+// adding a message to a conversation only adds text at the end. Tools come
+// first, then messages in order.
 func RenderChat(r *ChatCompletionRequest) string {
 	var b strings.Builder
 	if len(r.Tools) > 0 {
@@ -38,9 +36,9 @@ func RenderChat(r *ChatCompletionRequest) string {
 	return b.String()
 }
 
-// writeCompactJSON writes raw JSON with insignificant whitespace removed,
-// so two clients that format the same tool definitions differently still
-// produce the same prefix. Invalid JSON is written as-is.
+// writeCompactJSON writes JSON with spacing removed, so the same tools
+// formatted differently still produce the same text. Invalid JSON is
+// written as-is.
 func writeCompactJSON(b *strings.Builder, raw json.RawMessage) {
 	var buf bytes.Buffer
 	if err := json.Compact(&buf, raw); err != nil {
