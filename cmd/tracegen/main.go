@@ -1,13 +1,12 @@
-// Command tracegen writes a synthetic agent trace as JSON Lines.
+// Command tracegen writes a synthetic agent trace (see package trace).
 //
-// Traces are deterministic for a given set of flags, so a benchmark only
-// needs to record the flags, not the (large) trace file itself.
+// The same flags always produce the same trace, so benchmarks record the
+// flags instead of storing the large trace file.
 //
-//	go run ./cmd/tracegen -sessions 200 -seed 1 -o traces/agent.jsonl
-//	go run ./cmd/tracegen -preset long-context -o traces/long.jsonl
+//	go run ./cmd/tracegen -o traces/agent.jsonl
+//	go run ./cmd/tracegen -preset long-context -sessions 50 -o traces/long.jsonl
 //
-// -preset picks the starting config; any other flag given on the command
-// line overrides that field of the preset.
+// -preset picks the starting settings; other flags override them.
 package main
 
 import (
@@ -21,80 +20,33 @@ import (
 	"github.com/artinSha/llm-kv-cache-router/internal/trace"
 )
 
-// field binds one flag to one GenConfig field. copyTo copies that field's
-// value from one config to another, so explicitly set flags can be laid
-// over a preset.
-type field struct {
-	register func(fs *flag.FlagSet, cfg *trace.GenConfig)
-	copyTo   func(dst, src *trace.GenConfig)
-}
-
-func intField(name, usage string, get func(*trace.GenConfig) *int) field {
-	return field{
-		register: func(fs *flag.FlagSet, c *trace.GenConfig) { fs.IntVar(get(c), name, *get(c), usage) },
-		copyTo:   func(dst, src *trace.GenConfig) { *get(dst) = *get(src) },
-	}
-}
-
-var fields = map[string]field{
-	"seed": {
-		register: func(fs *flag.FlagSet, c *trace.GenConfig) { fs.Uint64Var(&c.Seed, "seed", c.Seed, "random seed") },
-		copyTo:   func(dst, src *trace.GenConfig) { dst.Seed = src.Seed },
-	},
-	"model": {
-		register: func(fs *flag.FlagSet, c *trace.GenConfig) {
-			fs.StringVar(&c.Model, "model", c.Model, "model name put in each request")
-		},
-		copyTo: func(dst, src *trace.GenConfig) { dst.Model = src.Model },
-	},
-	"oneshot-fraction": {
-		register: func(fs *flag.FlagSet, c *trace.GenConfig) {
-			fs.Float64Var(&c.OneShotFraction, "oneshot-fraction", c.OneShotFraction, "fraction of requests that are one-shot chats")
-		},
-		copyTo: func(dst, src *trace.GenConfig) { dst.OneShotFraction = src.OneShotFraction },
-	},
-	"sessions":            intField("sessions", "number of agent sessions", func(c *trace.GenConfig) *int { return &c.Sessions }),
-	"concurrent-sessions": intField("concurrent-sessions", "sessions in progress at once", func(c *trace.GenConfig) *int { return &c.ConcurrentSessions }),
-	"min-turns":           intField("min-turns", "minimum turns per session", func(c *trace.GenConfig) *int { return &c.MinTurns }),
-	"max-turns":           intField("max-turns", "maximum turns per session", func(c *trace.GenConfig) *int { return &c.MaxTurns }),
-	"agent-types":         intField("agent-types", "distinct system prompt + tools sets", func(c *trace.GenConfig) *int { return &c.AgentTypes }),
-	"system-tokens":       intField("system-tokens", "mean system prompt size in tokens", func(c *trace.GenConfig) *int { return &c.SystemPromptTokens }),
-	"tools-tokens":        intField("tools-tokens", "tool description tokens; JSON structure adds ~520 more", func(c *trace.GenConfig) *int { return &c.ToolsTokens }),
-	"user-tokens":         intField("user-tokens", "mean user message size in tokens", func(c *trace.GenConfig) *int { return &c.UserTokens }),
-	"assistant-tokens":    intField("assistant-tokens", "mean assistant reply size in tokens", func(c *trace.GenConfig) *int { return &c.AssistantTokens }),
-	"oneshot-tokens":      intField("oneshot-tokens", "mean one-shot prompt size in tokens", func(c *trace.GenConfig) *int { return &c.OneShotTokens }),
-	"max-tokens":          intField("max-tokens", "output tokens requested per request", func(c *trace.GenConfig) *int { return &c.MaxTokens }),
-}
-
 func main() {
-	var presetNames []string
-	for name := range trace.Presets {
-		presetNames = append(presetNames, name)
-	}
-	slices.Sort(presetNames)
-
-	// Flags are registered against the default config, so -help shows
-	// the defaults. After parsing, the explicitly set ones are copied onto
-	// the chosen preset.
-	flagCfg := trace.DefaultGenConfig()
-	fs := flag.NewFlagSet("tracegen", flag.ExitOnError)
-	out := fs.String("o", "-", "output file (- for stdout)")
-	preset := fs.String("preset", "default", "starting config: "+strings.Join(presetNames, ", "))
-	for _, f := range fields {
-		f.register(fs, &flagCfg)
-	}
-	fs.Parse(os.Args[1:])
-
-	newCfg, ok := trace.Presets[*preset]
+	// Find -preset before defining the other flags, so their defaults
+	// (and -help) come from the chosen preset.
+	preset := presetArg(os.Args[1:])
+	newCfg, ok := trace.Presets[preset]
 	if !ok {
-		fail(fmt.Errorf("unknown preset %q (have %s)", *preset, strings.Join(presetNames, ", ")))
+		fail(fmt.Errorf("unknown preset %q (have %s)", preset, strings.Join(presetNames(), ", ")))
 	}
 	cfg := newCfg()
-	fs.Visit(func(fl *flag.Flag) {
-		if f, ok := fields[fl.Name]; ok {
-			f.copyTo(&cfg, &flagCfg)
-		}
-	})
+
+	out := flag.String("o", "-", "output file (- for stdout)")
+	flag.String("preset", preset, "starting settings: "+strings.Join(presetNames(), ", "))
+	flag.Uint64Var(&cfg.Seed, "seed", cfg.Seed, "random seed")
+	flag.StringVar(&cfg.Model, "model", cfg.Model, "model name put in each request")
+	flag.IntVar(&cfg.Sessions, "sessions", cfg.Sessions, "number of agent sessions")
+	flag.IntVar(&cfg.ConcurrentSessions, "concurrent-sessions", cfg.ConcurrentSessions, "sessions in progress at once")
+	flag.IntVar(&cfg.MinTurns, "min-turns", cfg.MinTurns, "minimum turns per session")
+	flag.IntVar(&cfg.MaxTurns, "max-turns", cfg.MaxTurns, "maximum turns per session")
+	flag.IntVar(&cfg.AgentTypes, "agent-types", cfg.AgentTypes, "number of distinct agents (system prompt + tools)")
+	flag.IntVar(&cfg.SystemPromptTokens, "system-tokens", cfg.SystemPromptTokens, "average system prompt size in tokens")
+	flag.IntVar(&cfg.ToolsTokens, "tools-tokens", cfg.ToolsTokens, "tool description tokens (the JSON around them adds ~520)")
+	flag.IntVar(&cfg.UserTokens, "user-tokens", cfg.UserTokens, "average user message size in tokens")
+	flag.IntVar(&cfg.AssistantTokens, "assistant-tokens", cfg.AssistantTokens, "average assistant reply size in tokens")
+	flag.Float64Var(&cfg.OneShotFraction, "oneshot-fraction", cfg.OneShotFraction, "fraction of requests that are single questions")
+	flag.IntVar(&cfg.OneShotTokens, "oneshot-tokens", cfg.OneShotTokens, "average single-question size in tokens")
+	flag.IntVar(&cfg.MaxTokens, "max-tokens", cfg.MaxTokens, "reply length requested by every request")
+	flag.Parse()
 
 	recs, err := trace.Generate(cfg)
 	if err != nil {
@@ -121,7 +73,32 @@ func main() {
 		}
 	}
 	fmt.Fprintf(os.Stderr, "wrote %d requests (%d agent turns, %d one-shot) across %d sessions [preset %s]\n",
-		len(recs), agent, len(recs)-agent, cfg.Sessions, *preset)
+		len(recs), agent, len(recs)-agent, cfg.Sessions, preset)
+}
+
+// presetArg returns the value of -preset in args, or "default".
+func presetArg(args []string) string {
+	for i, a := range args {
+		a = strings.TrimPrefix(a, "-") // accept -preset and --preset
+		if a == "-preset" || a == "preset" {
+			if i+1 < len(args) {
+				return args[i+1]
+			}
+		}
+		if v, ok := strings.CutPrefix(strings.TrimPrefix(a, "-"), "preset="); ok {
+			return v
+		}
+	}
+	return "default"
+}
+
+func presetNames() []string {
+	var names []string
+	for name := range trace.Presets {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names
 }
 
 func fail(err error) {
