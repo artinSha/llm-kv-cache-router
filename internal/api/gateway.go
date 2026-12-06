@@ -133,6 +133,14 @@ func (g *Gateway) proxy(parse parseFunc) http.HandlerFunc {
 		if err != nil && !errors.Is(err, context.Canceled) {
 			g.log.Warn("proxy request failed", "backend", backend.ID, "path", r.URL.Path, "err", err)
 		}
+		// A truncated non-streaming body can't be marked as failed in
+		// band. Aborting the handler closes the connection without the
+		// final chunk, so the client gets an error instead of a short body
+		// that looks complete. (SSE streams already ended with an error
+		// event, so there's nothing more to do for them.)
+		if errors.Is(err, errTruncated) && !isEventStream(w.Header()) {
+			panic(http.ErrAbortHandler)
+		}
 	}
 }
 
@@ -162,31 +170,10 @@ func (g *Gateway) forward(w http.ResponseWriter, r *http.Request, body []byte, b
 	copyHeaders(w.Header(), resp.Header)
 	w.Header().Set(BackendHeader, backend.ID)
 	w.WriteHeader(resp.StatusCode)
-	return relay(w, resp.Body)
-}
-
-// relay copies the response body to the client, flushing after every
-// read so streamed tokens reach the client as soon as they arrive.
-func relay(w http.ResponseWriter, body io.Reader) error {
-	flusher, _ := w.(http.Flusher)
-	buf := make([]byte, 32<<10)
-	for {
-		n, err := body.Read(buf)
-		if n > 0 {
-			if _, werr := w.Write(buf[:n]); werr != nil {
-				return werr
-			}
-			if flusher != nil {
-				flusher.Flush()
-			}
-		}
-		if err == io.EOF {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
+	if isEventStream(resp.Header) {
+		return relaySSE(w, resp.Body)
 	}
+	return relayBody(w, resp.Body)
 }
 
 // hopByHop headers describe a single connection and must not be forwarded
