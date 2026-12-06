@@ -41,7 +41,7 @@ func (s *Server) snapshot() Stats {
 		InjectedErrors: s.stats.injectedErrors.Load(),
 		PromptTokens:   s.stats.promptTokens.Load(),
 		CachedTokens:   s.stats.cachedTokens.Load(),
-		CachedBlocks:   s.cache.Len(),
+		CachedBlocks:   s.cachedBlocks(),
 		Running:        len(s.slots),
 		Waiting:        s.stats.waiting.Load(),
 	}
@@ -53,4 +53,10 @@ func (s *Server) snapshot() Stats {
 
 func (s *Server) handleStats(w http.ResponseWriter, _ *http.Request) {
 	openai.WriteJSON(w, http.StatusOK, s.snapshot())
+}
+
+func (s *Server) cachedBlocks() int {
+	s.cacheMu.Lock()
+	defer s.cacheMu.Unlock()
+	return s.cache.Len()
 }

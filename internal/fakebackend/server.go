@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -69,8 +70,9 @@ func DefaultConfig() Config {
 // Every response has exactly the requested number of output tokens, so
 // runs are reproducible.
 type Server struct {
-	cfg   Config
-	cache *BlockCache
+	cfg     Config
+	cacheMu sync.Mutex
+	cache   *prefix.LRU
 	// slots is a counting semaphore of size MaxConcurrency.
 	slots  chan struct{}
 	nextID atomic.Uint64
@@ -82,7 +84,7 @@ type Server struct {
 func New(cfg Config) *Server {
 	return &Server{
 		cfg:    cfg,
-		cache:  NewBlockCache(cfg.CacheBlocks),
+		cache:  prefix.NewLRU(cfg.CacheBlocks),
 		slots:  make(chan struct{}, max(cfg.MaxConcurrency, 1)),
 		faults: newFaultState(cfg.Seed),
 	}
@@ -158,7 +160,10 @@ func (s *Server) admit(ctx context.Context, model, prompt string, maxTokens int)
 		return nil, ctx.Err()
 	}
 
-	hit := s.cache.Access(hashes)
+	s.cacheMu.Lock()
+	hit := s.cache.Match(hashes)
+	s.cache.Add(hashes)
+	s.cacheMu.Unlock()
 	cached := hit * s.cfg.BlockSize
 	uncached := len(tokens) - cached
 	s.stats.promptTokens.Add(int64(len(tokens)))
