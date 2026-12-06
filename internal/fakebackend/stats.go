@@ -7,10 +7,8 @@ import (
 	"github.com/artinSha/llm-kv-cache-router/internal/openai"
 )
 
-// stats are running totals since the server started. They let a benchmark
-// read each backend's real cache hit rate, to compare with the gateway's
-// estimate. The gateway will export Prometheus metrics; this is a plain
-// JSON snapshot, enough for a test backend.
+// stats are running totals since the server started, served as JSON on
+// /stats. Benchmarks use them to read each server's real cache hit rate.
 type stats struct {
 	requests       atomic.Int64
 	injectedErrors atomic.Int64
@@ -26,11 +24,11 @@ type Stats struct {
 	PromptTokens   int64 `json:"prompt_tokens"`
 	CachedTokens   int64 `json:"cached_tokens"`
 	// CacheHitRate is CachedTokens / PromptTokens: the share of prompt
-	// tokens that skipped prefill.
+	// tokens found in the cache.
 	CacheHitRate float64 `json:"cache_hit_rate"`
 	CachedBlocks int     `json:"cached_blocks"`
-	// Running is how many requests hold a concurrency slot; Waiting is
-	// how many are queued for one.
+	// Running is how many requests are being served; Waiting is how many
+	// wait for a free slot.
 	Running int   `json:"running"`
 	Waiting int64 `json:"waiting"`
 }
