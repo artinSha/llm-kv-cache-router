@@ -33,11 +33,16 @@ type PrefixConfig struct {
 
 // DefaultPrefixConfig returns settings that match the fake backend's
 // defaults (8192 cache blocks).
+//
+// LoadFactor is 1.0, the strictest limit: no backend may go above the
+// average load. In benchmarks, looser limits (1.25, 1.5) reused the cache
+// slightly more but queued requests behind busy backends near full load,
+// which hurt tail latency (see bench/README.md).
 func DefaultPrefixConfig() PrefixConfig {
 	return PrefixConfig{
 		IndexBlocks:    8192,
 		MinMatchBlocks: 4,
-		LoadFactor:     1.25,
+		LoadFactor:     1.0,
 		HashBlocks:     4,
 		RingPoints:     100,
 	}
