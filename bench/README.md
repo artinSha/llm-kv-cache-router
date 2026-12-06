@@ -164,6 +164,49 @@ where 1.25 lost. The 1.0 column is the default re-run
   rate. A limit tied to each backend's real capacity (its slots) instead
   of the average might get both; not yet tried.
 
+## Failure handling (kill a backend)
+
+`bench/run_failover.sh` kills one backend with SIGKILL partway through a
+run; `bench/failover.py` turns the results into a per-second
+`timeline.csv` and a `failover.json` summary.
+
+```sh
+# failure handling off, then on (the default)
+GATEWAY_FLAGS="-health-interval 0 -retries 0" bench/run_failover.sh prefix <out_dir> 50
+bench/run_failover.sh prefix <out_dir> 50
+```
+
+Results from `bench/results/2026-12-06-failover-*`: default workload at
+50 req/s (3 backends can carry it), b1 killed 20 s in, ~909 requests sent
+after the kill, one run each. Generated from each `failover.json`;
+"after kill" p99 is from 5 s after the kill to the end.
+
+| policy | failure handling | failed: running at kill | failed: sent after kill | TTFT p99 before / after kill (ms) | gateway reaction |
+|---|---|---:|---:|---:|---|
+| round-robin | off | 8 | 227 | 249 / 261 | none |
+| round-robin | on | 8 | 0 | 249 / 228 | circuit breaker opened +0.00 s, backend down +1.80 s |
+| prefix | off | 7 | 815 | 233 / 308 | none |
+| prefix | on | 8 | 0 | 244 / 254 | circuit breaker opened +0.00 s, backend down +1.80 s |
+| prefix | on, b1 restarted at +10 s | 7 | 0 | 256 / 246 | circuit breaker opened +0.00 s, backend down +1.78 s, backend up +11.78 s |
+
+- **With failure handling on, no request sent after the kill failed.**
+  The only failures were the 7–8 streams already running on b1: once a
+  reply has started it can't be moved, so those end with an error event.
+- **The circuit breaker did the work.** Those cut-off streams tripped it
+  within milliseconds; health checks marked b1 down ~1.8 s later. The
+  retry on another backend was never used (no retries in the logs), so
+  this run doesn't measure it; unit tests cover it. A backend that dies
+  while idle would rely on the retry until checks catch it.
+- **Without failure handling, prefix routing is far worse than
+  round-robin: 90% vs 25% of requests after the kill failed.** A dead
+  backend refuses requests instantly, so it always has the fewest
+  unfinished requests and passes the load limit; load-aware routing sends
+  it nearly everything. Round-robin only loses b1's fixed share. Any
+  load-aware policy needs health tracking to be safe.
+- **After a restart**, b1 is back 1.7 s later (two passed checks), gets
+  an even share again, and has an 86% hit rate on its new requests: the
+  shared system prompts refill its cache within seconds.
+
 ## Known limitations
 
 - **Fake backend.** Until milestone 6, all numbers come from the fake
