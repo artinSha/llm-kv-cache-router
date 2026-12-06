@@ -22,7 +22,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/artinSha/llm-kv-cache-router/internal/admission"
 	"github.com/artinSha/llm-kv-cache-router/internal/api"
+	"github.com/artinSha/llm-kv-cache-router/internal/health"
 	"github.com/artinSha/llm-kv-cache-router/internal/prefix"
 	"github.com/artinSha/llm-kv-cache-router/internal/router"
 )
@@ -38,6 +40,14 @@ func main() {
 		"prefix policy: how far above average load a backend may go (>= 1); higher favours cache reuse")
 	flag.IntVar(&pcfg.MinMatchBlocks, "min-match-blocks", pcfg.MinMatchBlocks, "prefix policy: shortest cache match to follow, in blocks")
 	flag.IntVar(&pcfg.IndexBlocks, "index-blocks", pcfg.IndexBlocks, "prefix policy: assumed cache size per backend, in blocks")
+
+	apiKeys := flag.String("api-keys", "", "require API keys: key=tenant,key=tenant (default: accept all)")
+	rateLimit := flag.Float64("rate-limit", 0, "requests per second allowed per tenant (0 = no limit)")
+	rateBurst := flag.Int("rate-burst", 10, "requests a tenant may send at once before -rate-limit applies")
+	maxRunning := flag.Int("max-running", 0, "most requests at the backends at once; more wait in line (0 = no limit)")
+	maxQueue := flag.Int("max-queue", 256, "with -max-running: most requests waiting; beyond this, 429")
+	healthInterval := flag.Duration("health-interval", time.Second, "time between backend health checks (0 = no health checks or circuit breaker)")
+	retries := flag.Int("retries", 1, "other backends to try when one can't be reached")
 	flag.Parse()
 
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
@@ -55,12 +65,40 @@ func main() {
 		fail("invalid -policy", "err", err)
 	}
 
-	gw := api.New(api.Config{
-		Router:    rt,
-		Backends:  backends,
-		BlockSize: *blockSize,
-		Logger:    log,
-	})
+	tenants, err := admission.ParseTenants(*apiKeys)
+	if err != nil {
+		fail("invalid -api-keys", "err", err)
+	}
+	cfg := api.Config{
+		Router:      rt,
+		Backends:    backends,
+		BlockSize:   *blockSize,
+		Logger:      log,
+		Tenants:     tenants,
+		MaxAttempts: 1 + max(*retries, 0),
+	}
+	if *rateLimit > 0 {
+		cfg.Limiter = admission.NewRateLimiter(*rateLimit, *rateBurst)
+	}
+	if *maxRunning > 0 {
+		cfg.Queue = admission.NewQueue(*maxRunning, *maxQueue)
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	if *healthInterval > 0 {
+		hcfg := health.Config{Interval: *healthInterval, Logger: log}
+		// A backend that went down has probably lost its cache, so the
+		// prefix policy should stop sending requests there for cache reuse.
+		if p, ok := rt.(*router.PrefixAware); ok {
+			hcfg.OnDown = p.Index().Remove
+		}
+		tracker := health.New(backends, hcfg)
+		cfg.Health = tracker
+		go tracker.Run(ctx)
+	}
+	gw := api.New(cfg)
 	srv := &http.Server{
 		Addr:    *addr,
 		Handler: gw.Handler(),
@@ -68,8 +106,6 @@ func main() {
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	// Shutdown makes ListenAndServe return at once, so main waits on
 	// `drained` for running requests to finish (or the timeout to pass).
 	drained := make(chan struct{})
@@ -85,7 +121,9 @@ func main() {
 	for i, b := range backends {
 		ids[i] = b.ID
 	}
-	log.Info("gateway listening", "addr", *addr, "policy", rt.Name(), "backends", ids)
+	log.Info("gateway listening", "addr", *addr, "policy", rt.Name(), "backends", ids,
+		"api_keys", tenants.Enabled(), "rate_limit", *rateLimit, "max_running", *maxRunning,
+		"health_interval", *healthInterval, "retries", cfg.MaxAttempts-1)
 	if *policy == "prefix" {
 		log.Info("prefix settings", "load_factor", pcfg.LoadFactor,
 			"min_match_blocks", pcfg.MinMatchBlocks, "index_blocks", pcfg.IndexBlocks)
