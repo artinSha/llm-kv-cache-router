@@ -31,7 +31,7 @@ func main() {
 	addr := flag.String("addr", ":8000", "listen address")
 	backendsFlag := flag.String("backends", "",
 		"comma-separated backends, each URL or id=URL (id defaults to host:port)")
-	policy := flag.String("policy", "roundrobin", "routing policy: roundrobin")
+	policy := flag.String("policy", "roundrobin", "routing policy: roundrobin, leastload-requests, leastload-tokens")
 	blockSize := flag.Int("block-size", prefix.DefaultBlockSize, "tokens per prefix block; match the backends' cache block size")
 	flag.Parse()
 
@@ -88,6 +88,10 @@ func newRouter(name string) (router.Router, error) {
 	switch name {
 	case "roundrobin":
 		return router.NewRoundRobin(), nil
+	case "leastload-requests":
+		return router.NewLeastLoaded(router.InFlightRequests), nil
+	case "leastload-tokens":
+		return router.NewLeastLoaded(router.InFlightTokens), nil
 	}
 	return nil, fmt.Errorf("unknown policy %q", name)
 }
