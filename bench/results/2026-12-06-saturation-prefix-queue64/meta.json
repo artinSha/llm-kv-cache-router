@@ -1,0 +1,14 @@
+{
+  "policy": "prefix",
+  "rates": [90,100,120],
+  "num_backends": 4,
+  "arrival_seed": 1,
+  "warmup": 200,
+  "backend_flags": "-prefill-per-token 100us -decode-per-token 10ms -max-concurrency 16 -cache-blocks 8192",
+  "trace_flags": "-seed 1 -sessions 200 -concurrent-sessions 32",
+  "gateway_flags": "-max-running 64 -max-queue 64",
+  "git_commit": "13e907f12437f29f02be97463afe9d6a4734047c",
+  "date": "2026-12-06T23:48:51Z",
+  "machine": "Darwin arm64, 12 CPUs",
+  "go": "go1.27.4"
+}
