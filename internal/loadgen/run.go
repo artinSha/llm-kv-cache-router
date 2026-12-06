@@ -56,15 +56,17 @@ func Run(ctx context.Context, cfg Config) []Result {
 	)
 
 	start := time.Now()
+	sent := 0
 	for i, rec := range cfg.Records {
 		scheduled := start.Add(arrivals[i])
 		if !sleepUntil(ctx, scheduled) {
-			break
+			break // cancelled: stop sending
 		}
+		sent++
 		if inFlight.Load() >= int64(cfg.MaxInFlight) {
-			results[i] = Result{Index: rec.Index, Kind: rec.Kind, Session: rec.Session,
-				Turn: rec.Turn, Scheduled: arrivals[i], Err: ErrDropped}
+			results[i] = newResult(rec, arrivals[i])
 			results[i].Warmup = i < cfg.Warmup
+			results[i].Err = ErrDropped
 			continue
 		}
 
@@ -79,15 +81,7 @@ func Run(ctx context.Context, cfg Config) []Result {
 		})
 	}
 	wg.Wait()
-
-	// If ctx was cancelled mid-run, drop the records never sent.
-	sent := results[:0]
-	for _, r := range results {
-		if r.Kind != "" {
-			sent = append(sent, r)
-		}
-	}
-	return sent
+	return results[:sent]
 }
 
 // newTransport allows as many connections as requests in flight, so the

@@ -51,20 +51,19 @@ type Result struct {
 	Err string
 }
 
+// newResult starts a Result with the record's labels filled in.
+func newResult(rec trace.Record, scheduled time.Duration) Result {
+	return Result{Index: rec.Index, Kind: rec.Kind, Session: rec.Session, Turn: rec.Turn, Scheduled: scheduled}
+}
+
 // OK reports whether the request completed successfully.
 func (r *Result) OK() bool { return r.Err == "" }
 
 // sendOne sends rec to baseURL and measures it. scheduled is when the
 // request was meant to be sent; the call should happen at or just after it.
 func sendOne(ctx context.Context, client *http.Client, baseURL string, rec trace.Record, start, scheduled time.Time) Result {
-	res := Result{
-		Index:     rec.Index,
-		Kind:      rec.Kind,
-		Session:   rec.Session,
-		Turn:      rec.Turn,
-		Scheduled: scheduled.Sub(start),
-		SendLag:   time.Since(scheduled),
-	}
+	res := newResult(rec, scheduled.Sub(start))
+	res.SendLag = time.Since(scheduled)
 	fail := func(format string, args ...any) Result {
 		res.Err = fmt.Sprintf(format, args...)
 		res.E2E = time.Since(scheduled)
