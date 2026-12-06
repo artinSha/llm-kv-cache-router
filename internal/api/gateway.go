@@ -2,13 +2,17 @@ package api
 
 import (
 	"bytes"
-	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
+	"slices"
+	"strconv"
 	"time"
 
+	"github.com/artinSha/llm-kv-cache-router/internal/admission"
 	"github.com/artinSha/llm-kv-cache-router/internal/openai"
 	"github.com/artinSha/llm-kv-cache-router/internal/prefix"
 	"github.com/artinSha/llm-kv-cache-router/internal/router"
@@ -26,6 +30,25 @@ type Config struct {
 	MaxBodyBytes int64             // largest request accepted (default 16 MiB)
 	Transport    http.RoundTripper // how requests reach backends (default NewTransport())
 	Logger       *slog.Logger
+
+	// Optional protections; a nil field switches that one off.
+	Tenants *admission.Tenants     // API keys; nil accepts every request
+	Limiter *admission.RateLimiter // per-tenant request rate limit
+	Queue   *admission.Queue       // limit on requests at the backends at once
+	Health  Health                 // which backends are usable; nil means all
+
+	// MaxAttempts is how many backends to try when one can't be reached
+	// (default 1: no retry). Only requests the backend never answered are
+	// retried, so the client never sees two replies.
+	MaxAttempts int
+}
+
+// Health tells the gateway which backends are usable and hears how each
+// request went. *health.Tracker implements it.
+type Health interface {
+	Available() []*router.Backend
+	// Report records a request's outcome; failed means the backend's fault.
+	Report(id string, failed bool)
 }
 
 // Gateway receives client requests and forwards each to a backend.
@@ -49,6 +72,10 @@ func New(cfg Config) *Gateway {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
+	if cfg.Tenants == nil {
+		cfg.Tenants, _ = admission.ParseTenants("")
+	}
+	cfg.MaxAttempts = max(cfg.MaxAttempts, 1)
 	return &Gateway{
 		cfg: cfg,
 		// No overall timeout: a streamed reply can take minutes. A request
@@ -83,9 +110,24 @@ func (g *Gateway) Handler() http.Handler {
 // parseFunc reads what the router needs from a request body.
 type parseFunc func(body []byte, blockSize int) (*router.Request, error)
 
-// proxy returns a handler that routes and forwards requests.
+// proxy returns a handler that checks, routes and forwards requests.
+//
+// Checks run cheapest first: API key (401), tenant rate limit (429), the
+// body (400), then a place in the queue (429 if the line is full).
 func (g *Gateway) proxy(parse parseFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		tenant, ok := g.cfg.Tenants.Identify(r)
+		if !ok {
+			openai.WriteError(w, http.StatusUnauthorized, "invalid_request_error", "missing or unknown API key")
+			return
+		}
+		if g.cfg.Limiter != nil {
+			if ok, wait := g.cfg.Limiter.Allow(tenant); !ok {
+				tooManyRequests(w, wait, "rate limit exceeded")
+				return
+			}
+		}
+
 		// Read the whole body: it's needed for routing and is then sent on
 		// byte for byte.
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, g.cfg.MaxBodyBytes))
@@ -104,7 +146,44 @@ func (g *Gateway) proxy(parse parseFunc) http.HandlerFunc {
 			return
 		}
 
-		backend, err := g.cfg.Router.Pick(info, g.cfg.Backends)
+		if g.cfg.Queue != nil {
+			if err := g.cfg.Queue.Acquire(r.Context()); err != nil {
+				if errors.Is(err, admission.ErrQueueFull) {
+					tooManyRequests(w, time.Second, "gateway busy, try again later")
+				}
+				return // otherwise the client left while waiting
+			}
+			defer g.cfg.Queue.Release()
+		}
+
+		g.serve(w, r, body, info)
+	}
+}
+
+// tooManyRequests answers 429 with a Retry-After header (whole seconds,
+// at least 1) telling the client when to try again.
+func tooManyRequests(w http.ResponseWriter, wait time.Duration, msg string) {
+	secs := max(1, int(math.Ceil(wait.Seconds())))
+	w.Header().Set("Retry-After", strconv.Itoa(secs))
+	openai.WriteError(w, http.StatusTooManyRequests, "rate_limit_error", msg)
+}
+
+// serve picks a backend and forwards the request, trying another backend
+// (up to MaxAttempts in all) if the chosen one can't be reached.
+func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, body []byte, info *router.Request) {
+	var tried []string
+	for attempt := 1; ; attempt++ {
+		candidates := g.candidates(tried)
+		if len(candidates) == 0 {
+			if len(tried) == 0 {
+				w.Header().Set("Retry-After", "1")
+				openai.WriteError(w, http.StatusServiceUnavailable, "server_error", "no backends available")
+			} else {
+				openai.WriteError(w, http.StatusBadGateway, "server_error", "backend unreachable")
+			}
+			return
+		}
+		backend, err := g.cfg.Router.Pick(info, candidates)
 		if err != nil {
 			openai.WriteError(w, http.StatusServiceUnavailable, "server_error", err.Error())
 			return
@@ -114,11 +193,26 @@ func (g *Gateway) proxy(parse parseFunc) http.HandlerFunc {
 		if obs != nil {
 			obs.Started(backend, info)
 		}
-		err = g.forward(w, r, body, backend)
+		status, err := g.forward(w, r, body, backend)
 		if obs != nil {
 			obs.Finished(backend, info, err)
 		}
-		if err != nil && !errors.Is(err, context.Canceled) {
+		clientGone := r.Context().Err() != nil
+		if g.cfg.Health != nil && !clientGone {
+			g.cfg.Health.Report(backend.ID, err != nil || status >= 500)
+		}
+
+		if errors.Is(err, errNoReply) && !clientGone {
+			tried = append(tried, backend.ID)
+			if attempt < g.cfg.MaxAttempts {
+				g.log.Warn("backend unreachable, trying another", "backend", backend.ID, "err", err)
+				continue
+			}
+			g.log.Warn("backend unreachable", "backend", backend.ID, "err", err)
+			openai.WriteError(w, http.StatusBadGateway, "server_error", "backend "+backend.ID+" unreachable")
+			return
+		}
+		if err != nil && !clientGone {
 			g.log.Warn("proxy request failed", "backend", backend.ID, "path", r.URL.Path, "err", err)
 		}
 		// If a non-streamed reply was cut off, drop the connection so the
@@ -127,29 +221,55 @@ func (g *Gateway) proxy(parse parseFunc) http.HandlerFunc {
 		if errors.Is(err, errTruncated) && !isEventStream(w.Header()) {
 			panic(http.ErrAbortHandler)
 		}
+		return
 	}
 }
 
-// forward sends body to backend and passes the reply back to w. It
-// returns an error if the request didn't complete, including when the
-// client disconnected (context.Canceled).
-func (g *Gateway) forward(w http.ResponseWriter, r *http.Request, body []byte, backend *router.Backend) error {
+// candidates returns the usable backends, leaving out those already tried.
+func (g *Gateway) candidates(tried []string) []*router.Backend {
+	all := g.cfg.Backends
+	if g.cfg.Health != nil {
+		all = g.cfg.Health.Available()
+	}
+	if len(tried) == 0 {
+		return all
+	}
+	out := make([]*router.Backend, 0, len(all))
+	for _, b := range all {
+		if !slices.Contains(tried, b.ID) {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+// errNoReply means the backend gave no reply (it couldn't be reached, or
+// the connection broke before a response arrived). Nothing has been
+// written to the client, so the request can be sent elsewhere. Resending
+// is harmless: generating text changes nothing on the backend.
+var errNoReply = errors.New("no reply from backend")
+
+// forward sends body to backend and passes the reply back to w. It returns
+// the backend's status code, and an error if the request didn't complete,
+// including when the client disconnected (context.Canceled). On errNoReply
+// nothing has been written to w.
+func (g *Gateway) forward(w http.ResponseWriter, r *http.Request, body []byte, backend *router.Backend) (int, error) {
 	// Tie the backend request to the client's: if the client disconnects,
 	// the backend stops working on it too.
 	up, err := http.NewRequestWithContext(r.Context(), http.MethodPost,
 		backend.URL+r.URL.Path, bytes.NewReader(body))
 	if err != nil {
 		openai.WriteError(w, http.StatusInternalServerError, "server_error", err.Error())
-		return err
+		return 0, err
 	}
 	copyHeaders(up.Header, r.Header)
+	if g.cfg.Tenants.Enabled() {
+		up.Header.Del("Authorization") // gateway keys aren't for backends
+	}
 
 	resp, err := g.client.Do(up)
 	if err != nil {
-		if r.Context().Err() == nil {
-			openai.WriteError(w, http.StatusBadGateway, "server_error", "backend "+backend.ID+" unreachable")
-		}
-		return err
+		return 0, fmt.Errorf("%w: %w", errNoReply, err)
 	}
 	defer resp.Body.Close()
 
@@ -157,9 +277,9 @@ func (g *Gateway) forward(w http.ResponseWriter, r *http.Request, body []byte, b
 	w.Header().Set(BackendHeader, backend.ID)
 	w.WriteHeader(resp.StatusCode)
 	if isEventStream(resp.Header) {
-		return relaySSE(w, resp.Body)
+		return resp.StatusCode, relaySSE(w, resp.Body)
 	}
-	return relayBody(w, resp.Body)
+	return resp.StatusCode, relayBody(w, resp.Body)
 }
 
 // hopByHop headers describe one network connection, not the request, so
