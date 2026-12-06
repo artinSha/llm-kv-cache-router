@@ -207,6 +207,39 @@ after the kill, one run each. Generated from each `failover.json`;
   an even share again, and has an 86% hit rate on its new requests: the
   shared system prompts refill its cache within seconds.
 
+## Overload: the bounded queue
+
+With `-max-running N`, the gateway lets at most N requests run at the
+backends; up to `-max-queue` more wait, and beyond that clients get 429
+with `Retry-After`. Prefix routing on the default workload, past
+saturation (`bench/results/2026-12-06-saturation-prefix-queue*`, max-queue
+64, one run per point). TTFT p50 / p99 in ms of accepted requests,
+throughput of accepted requests, share refused:
+
+| req/s | no queue | max-running 64 | max-running 80 |
+|---:|---:|---:|---:|
+| 90 | 115 / 516, 87.2 req/s, 0% 429, 85% hits | 175 / 535, 86.6 req/s, 0% 429, 83% hits | 112 / 490, 87.0 req/s, 0% 429, 85% hits |
+| 100 | 1034 / 1757, 88.6 req/s, 0% 429, 85% hits | 673 / 916, 86.3 req/s, 8% 429, 81% hits | 814 / 1114, 86.5 req/s, 6% 429, 82% hits |
+| 120 | 2704 / 4843, 87.4 req/s, 0% 429, 85% hits | 730 / 944, 83.8 req/s, 24% 429, 80% hits | 899 / 1196, 83.3 req/s, 23% 429, 80% hits |
+
+- **The queue bounds latency under overload**: p99 at 120 req/s is
+  0.9–1.2 s instead of 4.8 s, and it stops growing with the rate. The
+  price is refusing 23–24% of requests at 120 req/s, which is the point:
+  a quick 429 instead of a reply that comes too late to be useful.
+- **Don't set the limit to exactly the backends' total slots** (4 × 16 =
+  64). That hurt even before overload: at 90 req/s, with nothing refused,
+  p50 was 175 vs 115 ms and fewer requests followed their cache. With the
+  gateway at its limit, the load limit leaves only the backend that just
+  freed a slot eligible, so requests go there whatever it has cached
+  (overruled decisions 961 vs 677). With 80 (25% above) the 90 req/s run
+  matches no queue at all.
+- **Throughput is a little lower once saturated** (83–86 vs 87–89 req/s
+  served): at the limit the same loss of cache affinity happens, so each
+  request costs more prefill.
+- An idea not yet tried: when a slot frees, let the queue pick the
+  waiting request that best matches that backend's cache, instead of the
+  oldest.
+
 ## Known limitations
 
 - **Fake backend.** Until milestone 6, all numbers come from the fake
