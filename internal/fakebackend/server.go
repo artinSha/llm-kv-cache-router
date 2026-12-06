@@ -3,6 +3,7 @@ package fakebackend
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -38,6 +39,8 @@ type Config struct {
 	MaxConcurrency int
 	// DefaultMaxTokens is the output length when a request sets none.
 	DefaultMaxTokens int
+	// Seed makes fault injection reproducible.
+	Seed uint64
 }
 
 // DefaultConfig returns a config suitable for local development.
@@ -71,14 +74,16 @@ type Server struct {
 	// slots is a counting semaphore of size MaxConcurrency.
 	slots  chan struct{}
 	nextID atomic.Uint64
+	faults *faultState
 }
 
 // New returns a server with the given config.
 func New(cfg Config) *Server {
 	return &Server{
-		cfg:   cfg,
-		cache: NewBlockCache(cfg.CacheBlocks),
-		slots: make(chan struct{}, max(cfg.MaxConcurrency, 1)),
+		cfg:    cfg,
+		cache:  NewBlockCache(cfg.CacheBlocks),
+		slots:  make(chan struct{}, max(cfg.MaxConcurrency, 1)),
+		faults: newFaultState(cfg.Seed),
 	}
 }
 
@@ -87,6 +92,9 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/chat/completions", s.handleChat)
 	mux.HandleFunc("POST /v1/completions", s.handleCompletion)
+	mux.HandleFunc("GET /health", s.handleHealth)
+	mux.HandleFunc("GET /admin/faults", s.handleFaults)
+	mux.HandleFunc("PUT /admin/faults", s.handleFaults)
 	return mux
 }
 
@@ -118,9 +126,19 @@ func (j *job) usage() *openai.Usage {
 	}
 }
 
+// errInjected marks a request failed on purpose by fault injection.
+var errInjected = errors.New("injected failure")
+
 // admit waits for a free slot, checks the prefix cache and works out when
 // each token will be ready. The caller must call job.release when done.
+//
+// It returns errInjected if fault injection fails the request, or the
+// context's error if the client went away while queued.
 func (s *Server) admit(ctx context.Context, model, prompt string, maxTokens int) (*job, error) {
+	if s.faults.shouldFail() {
+		return nil, errInjected
+	}
+
 	tokens := tokenize.Tokenize(prompt)
 	hashes := prefix.BlockHashes(tokens, s.cfg.BlockSize)
 	if maxTokens <= 0 {
@@ -136,7 +154,9 @@ func (s *Server) admit(ctx context.Context, model, prompt string, maxTokens int)
 	hit := s.cache.Access(hashes)
 	cached := hit * s.cfg.BlockSize
 	uncached := len(tokens) - cached
-	prefill := time.Duration(uncached) * s.cfg.PrefillPerToken
+	slow := s.faults.get().SlowFactor
+	prefill := time.Duration(float64(uncached) * float64(s.cfg.PrefillPerToken) * slow)
+	decode := time.Duration(float64(s.cfg.DecodePerToken) * slow)
 
 	if model == "" {
 		model = s.cfg.Model
@@ -150,7 +170,7 @@ func (s *Server) admit(ctx context.Context, model, prompt string, maxTokens int)
 		cachedTokens: cached,
 		outputTokens: maxTokens,
 		firstToken:   now.Add(prefill),
-		decode:       s.cfg.DecodePerToken,
+		decode:       decode,
 		release:      func() { <-s.slots },
 	}, nil
 }
@@ -168,7 +188,8 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 
 	j, err := s.admit(r.Context(), req.Model, openai.RenderChat(&req), req.OutputLimit())
 	if err != nil {
-		return // client went away while queued; nobody to answer
+		writeAdmitError(w, err)
+		return
 	}
 	defer j.release()
 
@@ -205,6 +226,7 @@ func (s *Server) handleCompletion(w http.ResponseWriter, r *http.Request) {
 
 	j, err := s.admit(r.Context(), req.Model, req.Prompt, maxTokens)
 	if err != nil {
+		writeAdmitError(w, err)
 		return
 	}
 	defer j.release()
@@ -264,6 +286,14 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+// writeAdmitError answers a request that admit rejected. If the client is
+// already gone there is nobody to answer, and nothing is written.
+func writeAdmitError(w http.ResponseWriter, err error) {
+	if errors.Is(err, errInjected) {
+		writeError(w, http.StatusInternalServerError, "server_error", err.Error())
+	}
 }
 
 func writeError(w http.ResponseWriter, status int, typ, msg string) {
