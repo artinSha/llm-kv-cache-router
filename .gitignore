@@ -1,0 +1,20 @@
+CLAUDE.md
+
+# Go build output (`go build ./cmd/...` in the repo root drops binaries here)
+/gateway
+/fakebackend
+/loadgen
+/bin/
+*.test
+*.out
+coverage.*
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+
+# Local secrets and Claude Code's personal settings
+.env
+.env.*
+.claude/settings.local.json
