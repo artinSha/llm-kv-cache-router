@@ -1,7 +1,7 @@
-// Package api is the gateway's OpenAI-compatible HTTP front end. It reads
-// just enough of each request to route it, forwards the original bytes to
-// the chosen backend, and relays the response, including SSE streams,
-// back to the client unchanged.
+// Package api is the gateway's HTTP server. For each request it reads the
+// prompt, asks the router which backend should handle it, sends the
+// original request there unchanged, and passes the reply (streamed or not)
+// back to the client.
 package api
 
 import (
@@ -15,8 +15,8 @@ import (
 	"github.com/artinSha/llm-kv-cache-router/internal/tokenize"
 )
 
-// errBadRequest marks a request body the gateway can't route. It is
-// answered with 400 instead of being forwarded.
+// errBadRequest marks a request body the gateway can't read. The client
+// gets a 400 error and nothing is sent to a backend.
 var errBadRequest = errors.New("bad request")
 
 // routingInfoChat extracts what the router needs from a chat request body.
@@ -41,9 +41,8 @@ func routingInfoCompletion(body []byte, blockSize int) (*router.Request, error) 
 	return routingInfo(req.Prompt, blockSize), nil
 }
 
-// routingInfo tokenizes a prompt and computes its block hashes. This is
-// the gateway's main per-request CPU cost, so it happens once, here, and
-// every policy reuses the result.
+// routingInfo splits a prompt into tokens and block hashes, once per
+// request, for whichever policy is in use.
 func routingInfo(prompt string, blockSize int) *router.Request {
 	tokens := tokenize.Tokenize(prompt)
 	return &router.Request{

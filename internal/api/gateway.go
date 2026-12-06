@@ -14,30 +14,21 @@ import (
 	"github.com/artinSha/llm-kv-cache-router/internal/router"
 )
 
-// BackendHeader is set on every proxied response to the ID of the backend
-// that served it. The load generator records it so benchmarks can show
-// where each request went.
+// BackendHeader is added to every reply and names the backend that served
+// it, so benchmarks can record where each request went.
 const BackendHeader = "X-Routed-To"
 
 // Config configures a Gateway.
 type Config struct {
-	Router router.Router
-	// Backends is the pool, in a stable order (policies like round-robin
-	// depend on it).
-	Backends []*router.Backend
-	// BlockSize is the tokens per prefix block. Defaults to
-	// prefix.DefaultBlockSize. Should match the backends' cache block size.
-	BlockSize int
-	// MaxBodyBytes caps the request body size. Defaults to 16 MiB, enough
-	// for very long agent contexts.
-	MaxBodyBytes int64
-	// Transport sends upstream requests. Defaults to NewTransport().
-	Transport http.RoundTripper
-	Logger    *slog.Logger
+	Router       router.Router
+	Backends     []*router.Backend // always in the same order
+	BlockSize    int               // tokens per block; should match the backends (default 16)
+	MaxBodyBytes int64             // largest request accepted (default 16 MiB)
+	Transport    http.RoundTripper // how requests reach backends (default NewTransport())
+	Logger       *slog.Logger
 }
 
-// Gateway is the HTTP front end: it routes each request to a backend and
-// relays the response.
+// Gateway receives client requests and forwards each to a backend.
 type Gateway struct {
 	cfg    Config
 	client *http.Client
@@ -60,18 +51,16 @@ func New(cfg Config) *Gateway {
 	}
 	return &Gateway{
 		cfg: cfg,
-		// No client-wide Timeout: a streamed response can legitimately
-		// last minutes. Requests end when the client's context ends.
+		// No overall timeout: a streamed reply can take minutes. A request
+		// ends when its client disconnects.
 		client: &http.Client{Transport: cfg.Transport},
 		log:    cfg.Logger,
 	}
 }
 
-// NewTransport returns the upstream transport. The main change from
-// http.DefaultTransport is a much larger idle-connection pool per backend.
-// The default keeps only 2 idle connections per host, so under load the
-// gateway would keep opening and closing TCP connections to the same few
-// backends, adding latency that has nothing to do with routing.
+// NewTransport returns the connection pool used to reach backends. Go's
+// default keeps only 2 open connections per backend for reuse; under load
+// the gateway would keep reconnecting, adding delay unrelated to routing.
 func NewTransport() *http.Transport {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.MaxIdleConns = 1024
@@ -91,14 +80,14 @@ func (g *Gateway) Handler() http.Handler {
 	return mux
 }
 
-// parseFunc turns a request body into routing info.
+// parseFunc reads what the router needs from a request body.
 type parseFunc func(body []byte, blockSize int) (*router.Request, error)
 
-// proxy returns a handler that routes and forwards one kind of request.
+// proxy returns a handler that routes and forwards requests.
 func (g *Gateway) proxy(parse parseFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// Read the whole body: we need it to route, and we must forward
-		// the exact same bytes afterwards.
+		// Read the whole body: it's needed for routing and is then sent on
+		// byte for byte.
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, g.cfg.MaxBodyBytes))
 		if err != nil {
 			var tooBig *http.MaxBytesError
@@ -132,23 +121,21 @@ func (g *Gateway) proxy(parse parseFunc) http.HandlerFunc {
 		if err != nil && !errors.Is(err, context.Canceled) {
 			g.log.Warn("proxy request failed", "backend", backend.ID, "path", r.URL.Path, "err", err)
 		}
-		// A truncated non-streaming body can't be marked as failed in
-		// band. Aborting the handler closes the connection without the
-		// final chunk, so the client gets an error instead of a short body
-		// that looks complete. (SSE streams already ended with an error
-		// event, so there's nothing more to do for them.)
+		// If a non-streamed reply was cut off, drop the connection so the
+		// client sees an error rather than a short reply that looks
+		// complete. (A cut-off stream already ended with an error event.)
 		if errors.Is(err, errTruncated) && !isEventStream(w.Header()) {
 			panic(http.ErrAbortHandler)
 		}
 	}
 }
 
-// forward sends body to backend and relays the response to w. It returns
-// a non-nil error if the request did not complete normally, including
-// when the client disconnected (context.Canceled).
+// forward sends body to backend and passes the reply back to w. It
+// returns an error if the request didn't complete, including when the
+// client disconnected (context.Canceled).
 func (g *Gateway) forward(w http.ResponseWriter, r *http.Request, body []byte, backend *router.Backend) error {
-	// The upstream request uses the client's context, so a client that
-	// disconnects cancels the backend request too and frees its capacity.
+	// Tie the backend request to the client's: if the client disconnects,
+	// the backend stops working on it too.
 	up, err := http.NewRequestWithContext(r.Context(), http.MethodPost,
 		backend.URL+r.URL.Path, bytes.NewReader(body))
 	if err != nil {
@@ -175,9 +162,9 @@ func (g *Gateway) forward(w http.ResponseWriter, r *http.Request, body []byte, b
 	return relayBody(w, resp.Body)
 }
 
-// hopByHop headers describe a single connection and must not be forwarded
-// by a proxy (RFC 9110 section 7.6.1). Content-Length is dropped too: Go
-// sets it, or uses chunked encoding, from what is actually written.
+// hopByHop headers describe one network connection, not the request, so
+// they aren't passed on (RFC 9110 §7.6.1). Content-Length is also dropped;
+// Go sets it from what is actually written.
 var hopByHop = map[string]bool{
 	"Connection":          true,
 	"Keep-Alive":          true,
