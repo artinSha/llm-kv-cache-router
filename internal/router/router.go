@@ -53,7 +53,8 @@ type Router interface {
 // routing records which backend now holds which prefix. The gateway calls
 // these hooks for any policy that implements them.
 type Observer interface {
-	// Started is called once the request has been sent to b.
+	// Started is called just before the request is sent to b, so load
+	// counts include requests still waiting for a response.
 	Started(b *Backend, req *Request)
 	// Finished is called when the request to b ends. err is nil on success.
 	Finished(b *Backend, req *Request, err error)

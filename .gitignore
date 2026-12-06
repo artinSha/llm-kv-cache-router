@@ -18,3 +18,8 @@ coverage.*
 .env
 .env.*
 .claude/settings.local.json
+
+# Generated traces are large and reproducible from tracegen flags; keep
+# only the small sample.
+/traces/*.jsonl
+!/traces/sample.jsonl
