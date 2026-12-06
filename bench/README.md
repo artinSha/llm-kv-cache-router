@@ -1,6 +1,8 @@
 # Benchmarks
 
 How routing policies are compared, and what the numbers do and don't mean.
+Terms like TTFT, p99 and open-loop are explained in
+[docs/GLOSSARY.md](../docs/GLOSSARY.md).
 
 ## Running a sweep
 
