@@ -73,6 +73,41 @@ func DefaultGenConfig() GenConfig {
 	}
 }
 
+// LongContextGenConfig is a coding-agent-like workload with much longer
+// prompts than DefaultGenConfig. The per-call shape follows TraceLab's
+// measurements of Claude Code and Codex sessions
+// (https://arxiv.org/abs/2606.30560): each call appends a median of ~875
+// new tokens (tool results plus the previous reply), outputs a median of
+// ~214 tokens, and sessions average ~8.8 calls.
+//
+// Here that becomes 661-token user messages + 214-token assistant replies
+// (875 per turn), 214 output tokens, and 6–12 turns (mean 9).
+//
+// The absolute context size is scaled down. TraceLab's median prefix is
+// ~119K tokens; here sessions start from a ~8.5K-token shared prefix and
+// grow to ~16K. Full 119K-token histories would make traces hundreds of
+// MB, since every record stores its whole prompt. What carries over is the
+// structure: per-session history, not the shared system prompt, makes up
+// most of the prompt, and the working set of concurrent sessions is larger
+// than one backend's cache.
+func LongContextGenConfig() GenConfig {
+	cfg := DefaultGenConfig()
+	cfg.MinTurns = 6
+	cfg.MaxTurns = 12
+	cfg.SystemPromptTokens = 6000
+	cfg.ToolsTokens = 2000 // + ~520 tokens of JSON structure
+	cfg.UserTokens = 661
+	cfg.AssistantTokens = 214
+	cfg.MaxTokens = 214
+	return cfg
+}
+
+// Presets maps preset names, as used by tracegen -preset, to configs.
+var Presets = map[string]func() GenConfig{
+	"default":      DefaultGenConfig,
+	"long-context": LongContextGenConfig,
+}
+
 func (c *GenConfig) validate() error {
 	switch {
 	case c.Sessions < 0, c.ConcurrentSessions < 1:
