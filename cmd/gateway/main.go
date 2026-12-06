@@ -96,8 +96,8 @@ func newRouter(name string) (router.Router, error) {
 	return nil, fmt.Errorf("unknown policy %q", name)
 }
 
-// parseBackends parses "url,url" or "id=url,id=url". Order is kept as
-// given, since index-based policies depend on a stable order.
+// parseBackends parses "url,url" or "id=url,id=url", keeping the order
+// given (some policies depend on it).
 func parseBackends(s string) ([]*router.Backend, error) {
 	if strings.TrimSpace(s) == "" {
 		return nil, errors.New("at least one backend is required")
