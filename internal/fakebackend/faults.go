@@ -5,6 +5,8 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"sync"
+
+	"github.com/artinSha/llm-kv-cache-router/internal/openai"
 )
 
 // Faults are failure modes that can be switched on at runtime, so the
@@ -66,12 +68,12 @@ func (s *Server) handleFaults(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPut {
 		var v Faults
 		if err := json.NewDecoder(r.Body).Decode(&v); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid_request_error", err.Error())
+			openai.WriteError(w, http.StatusBadRequest, "invalid_request_error", err.Error())
 			return
 		}
 		s.faults.set(v)
 	}
-	writeJSON(w, http.StatusOK, s.faults.get())
+	openai.WriteJSON(w, http.StatusOK, s.faults.get())
 }
 
 // handleHealth reports whether the backend wants traffic.

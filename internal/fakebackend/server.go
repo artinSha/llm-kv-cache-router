@@ -187,11 +187,11 @@ func (s *Server) admit(ctx context.Context, model, prompt string, maxTokens int)
 func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 	var req openai.ChatCompletionRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_request_error", err.Error())
+		openai.WriteError(w, http.StatusBadRequest, "invalid_request_error", err.Error())
 		return
 	}
 	if len(req.Messages) == 0 {
-		writeError(w, http.StatusBadRequest, "invalid_request_error", "messages must not be empty")
+		openai.WriteError(w, http.StatusBadRequest, "invalid_request_error", "messages must not be empty")
 		return
 	}
 
@@ -209,7 +209,7 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 	if err := sleepUntil(r.Context(), j.tokenReadyAt(j.outputTokens-1)); err != nil {
 		return
 	}
-	writeJSON(w, http.StatusOK, openai.ChatCompletion{
+	openai.WriteJSON(w, http.StatusOK, openai.ChatCompletion{
 		ID:      j.id,
 		Object:  "chat.completion",
 		Created: j.created,
@@ -225,7 +225,7 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleCompletion(w http.ResponseWriter, r *http.Request) {
 	var req openai.CompletionRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_request_error", err.Error())
+		openai.WriteError(w, http.StatusBadRequest, "invalid_request_error", err.Error())
 		return
 	}
 	maxTokens := 0
@@ -248,7 +248,7 @@ func (s *Server) handleCompletion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	finish := "length"
-	writeJSON(w, http.StatusOK, openai.Completion{
+	openai.WriteJSON(w, http.StatusOK, openai.Completion{
 		ID:      j.id,
 		Object:  "text_completion",
 		Created: j.created,
@@ -291,20 +291,10 @@ func outputText(n int) string {
 	return b.String()
 }
 
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
-}
-
 // writeAdmitError answers a request that admit rejected. If the client is
 // already gone there is nobody to answer, and nothing is written.
 func writeAdmitError(w http.ResponseWriter, err error) {
 	if errors.Is(err, errInjected) {
-		writeError(w, http.StatusInternalServerError, "server_error", err.Error())
+		openai.WriteError(w, http.StatusInternalServerError, "server_error", err.Error())
 	}
-}
-
-func writeError(w http.ResponseWriter, status int, typ, msg string) {
-	writeJSON(w, status, openai.ErrorResponse{Error: openai.ErrorDetail{Message: msg, Type: typ}})
 }

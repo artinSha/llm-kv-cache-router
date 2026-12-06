@@ -22,7 +22,7 @@ func streamTokens(ctx context.Context, w http.ResponseWriter, j *job, includeUsa
 
 	flusher, ok := w.(http.Flusher)
 	if !ok {
-		writeError(w, http.StatusInternalServerError, "server_error", "streaming unsupported by response writer")
+		openai.WriteError(w, http.StatusInternalServerError, "server_error", "streaming unsupported by response writer")
 		return
 	}
 	w.Header().Set("Content-Type", "text/event-stream")

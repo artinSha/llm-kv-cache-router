@@ -3,6 +3,8 @@ package fakebackend
 import (
 	"net/http"
 	"sync/atomic"
+
+	"github.com/artinSha/llm-kv-cache-router/internal/openai"
 )
 
 // stats are running totals since the server started. They let a benchmark
@@ -50,5 +52,5 @@ func (s *Server) snapshot() Stats {
 }
 
 func (s *Server) handleStats(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, s.snapshot())
+	openai.WriteJSON(w, http.StatusOK, s.snapshot())
 }

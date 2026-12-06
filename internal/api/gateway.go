@@ -3,7 +3,6 @@ package api
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -104,21 +103,21 @@ func (g *Gateway) proxy(parse parseFunc) http.HandlerFunc {
 		if err != nil {
 			var tooBig *http.MaxBytesError
 			if errors.As(err, &tooBig) {
-				writeError(w, http.StatusRequestEntityTooLarge, "invalid_request_error", "request body too large")
+				openai.WriteError(w, http.StatusRequestEntityTooLarge, "invalid_request_error", "request body too large")
 				return
 			}
-			writeError(w, http.StatusBadRequest, "invalid_request_error", "reading body: "+err.Error())
+			openai.WriteError(w, http.StatusBadRequest, "invalid_request_error", "reading body: "+err.Error())
 			return
 		}
 		info, err := parse(body, g.cfg.BlockSize)
 		if err != nil {
-			writeError(w, http.StatusBadRequest, "invalid_request_error", err.Error())
+			openai.WriteError(w, http.StatusBadRequest, "invalid_request_error", err.Error())
 			return
 		}
 
 		backend, err := g.cfg.Router.Pick(info, g.cfg.Backends)
 		if err != nil {
-			writeError(w, http.StatusServiceUnavailable, "server_error", err.Error())
+			openai.WriteError(w, http.StatusServiceUnavailable, "server_error", err.Error())
 			return
 		}
 
@@ -153,7 +152,7 @@ func (g *Gateway) forward(w http.ResponseWriter, r *http.Request, body []byte, b
 	up, err := http.NewRequestWithContext(r.Context(), http.MethodPost,
 		backend.URL+r.URL.Path, bytes.NewReader(body))
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "server_error", err.Error())
+		openai.WriteError(w, http.StatusInternalServerError, "server_error", err.Error())
 		return err
 	}
 	copyHeaders(up.Header, r.Header)
@@ -161,7 +160,7 @@ func (g *Gateway) forward(w http.ResponseWriter, r *http.Request, body []byte, b
 	resp, err := g.client.Do(up)
 	if err != nil {
 		if r.Context().Err() == nil {
-			writeError(w, http.StatusBadGateway, "server_error", "backend "+backend.ID+" unreachable")
+			openai.WriteError(w, http.StatusBadGateway, "server_error", "backend "+backend.ID+" unreachable")
 		}
 		return err
 	}
@@ -201,10 +200,4 @@ func copyHeaders(dst, src http.Header) {
 			dst.Add(k, v)
 		}
 	}
-}
-
-func writeError(w http.ResponseWriter, status int, typ, msg string) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(openai.ErrorResponse{Error: openai.ErrorDetail{Message: msg, Type: typ}})
 }
