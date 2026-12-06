@@ -50,7 +50,11 @@ func main() {
 	// requests a few seconds to finish before exiting.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// Shutdown makes ListenAndServe return at once, so main waits on
+	// `drained` for running requests to finish (or the timeout to pass).
+	drained := make(chan struct{})
 	go func() {
+		defer close(drained)
 		<-ctx.Done()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
@@ -64,4 +68,5 @@ func main() {
 		log.Error("server failed", "err", err)
 		os.Exit(1)
 	}
+	<-drained
 }
