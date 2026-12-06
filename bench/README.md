@@ -50,112 +50,119 @@ Traces aren't stored. `tracegen` is deterministic, so `trace_flags` in
 
 ## Results so far (fake backend)
 
-From `bench/results/2026-12-06-{saturation,longctx}-*`: 4 fake backends
-(8192 cache blocks, 16 requests at a time each), trace seed 1, arrival
-seed 1, one run per point. The tables below are generated from each
-`sweep.csv`. Prefix uses its defaults (load factor 1.25, min match 4).
+From `bench/results/2026-12-06-*`: 4 fake backends (8192 cache blocks,
+16 requests at a time each), trace seed 1, arrival seed 1, one run per
+point. Tables are generated from each `sweep.csv`. "prefix (1.0,
+default)" is prefix-aware routing at its default load factor; the 1.25
+column is the earlier default, kept for comparison.
 
-**Default workload** — TTFT p50 / p99 in ms, cache hit rate
+**Default workload**: TTFT p50 / p99 in ms, cache hit rate
 
-| req/s | roundrobin | leastload-requests | leastload-tokens | prefix |
-|---:|---:|---:|---:|---:|
-| 40 | 45 / 249, 82% | 45 / 258, 82% | 44 / 239, 82% | 32 / 214, 90% |
-| 60 | 45 / 250, 82% | 44 / 257, 82% | 44 / 251, 82% | 32 / 214, 90% |
-| 80 | 60 / 286, 82% | 55 / 299, 82% | 64 / 357, 82% | 36 / 321, 91% |
-| 90 | 192 / 584, 82% | 192 / 632, 82% | 194 / 678, 82% | 120 / 511, 91% |
-| 100 | 1249 / 2154, 82% | 1223 / 2094, 82% | 1256 / 2157, 82% | 814 / 1658, 91% |
-| 120 | 2946 / 5231, 82% | 2911 / 5183, 82% | 2948 / 5503, 82% | 2450 / 5089, 92% |
+| req/s | round-robin | least-loaded (requests) | least-loaded (tokens) | prefix (1.0, default) | prefix (1.25) |
+|---:|---:|---:|---:|---:|---:|
+| 40 | 45 / 249, 82% | 45 / 258, 82% | 44 / 239, 82% | 36 / 252, 86% | 32 / 214, 90% |
+| 60 | 45 / 250, 82% | 44 / 257, 82% | 44 / 251, 82% | 36 / 242, 86% | 32 / 214, 90% |
+| 80 | 60 / 286, 82% | 55 / 299, 82% | 64 / 357, 82% | 38 / 267, 86% | 36 / 321, 91% |
+| 90 | 192 / 584, 82% | 192 / 632, 82% | 194 / 678, 82% | 115 / 516, 85% | 120 / 511, 91% |
+| 100 | 1249 / 2154, 82% | 1223 / 2094, 82% | 1256 / 2157, 82% | 1034 / 1757, 85% | 814 / 1658, 91% |
+| 120 | 2946 / 5231, 82% | 2911 / 5183, 82% | 2948 / 5503, 82% | 2704 / 4843, 85% | 2450 / 5089, 92% |
 
-Throughput at the highest rate: roundrobin 86.41, leastload-requests 86.18, leastload-tokens 84.45, prefix 86.16 req/s.
+Throughput (req/s) at the two highest rates: round-robin 87.56, 86.41; least-loaded (requests) 87.82, 86.18; least-loaded (tokens) 87.28, 84.45; prefix (1.0, default) 88.64, 87.44; prefix (1.25) 90.04, 86.16.
 
-**Long-context workload (`-preset long-context`)** — TTFT p50 / p99 in ms, cache hit rate
+**Long-context workload (`-preset long-context`)**: TTFT p50 / p99 in ms, cache hit rate
 
-| req/s | roundrobin | leastload-requests | leastload-tokens | prefix |
-|---:|---:|---:|---:|---:|
-| 10 | 168 / 973, 78% | 164 / 972, 78% | 157 / 959, 79% | 88 / 761, 91% |
-| 15 | 170 / 974, 78% | 160 / 947, 79% | 157 / 968, 80% | 87 / 825, 91% |
-| 20 | 170 / 984, 78% | 165 / 986, 78% | 171 / 992, 79% | 87 / 771, 92% |
-| 25 | 327 / 1490, 78% | 276 / 1477, 79% | 344 / 1659, 79% | 113 / 1261, 92% |
-| 30 | 5441 / 10285, 78% | 5166 / 9890, 79% | 5477 / 10537, 79% | 2554 / 5484, 93% |
+| req/s | round-robin | least-loaded (requests) | least-loaded (tokens) | prefix (1.0, default) | prefix (1.25) |
+|---:|---:|---:|---:|---:|---:|
+| 10 | 168 / 973, 78% | 164 / 972, 78% | 157 / 959, 79% | 99 / 926, 85% | 88 / 761, 91% |
+| 15 | 170 / 974, 78% | 160 / 947, 79% | 157 / 968, 80% | 102 / 900, 85% | 87 / 825, 91% |
+| 20 | 170 / 984, 78% | 165 / 986, 78% | 171 / 992, 79% | 100 / 960, 85% | 87 / 771, 92% |
+| 25 | 327 / 1490, 78% | 276 / 1477, 79% | 344 / 1659, 79% | 144 / 1092, 85% | 113 / 1261, 92% |
+| 30 | 5441 / 10285, 78% | 5166 / 9890, 79% | 5477 / 10537, 79% | 4169 / 7584, 85% | 2554 / 5484, 93% |
 
-Throughput at the highest rate: roundrobin 25.41, leastload-requests 25.81, leastload-tokens 25.59, prefix 27.33 req/s.
+Throughput (req/s) at the two highest rates: round-robin 24.37, 25.41; least-loaded (requests) 24.67, 25.81; least-loaded (tokens) 24.48, 25.59; prefix (1.0, default) 24.59, 26.63; prefix (1.25) 24.61, 27.33.
 
 **What the numbers say**
 
-- **Prefix-aware routing raises the cache hit rate** from 82% to 90–92%
-  (default) and from 78% to 91–93% (long context). The other policies all
-  get about the same hit rate: every backend caches the shared system
-  prompts, which are most of each prompt, but not the conversation history.
-- **It cuts typical TTFT** while backends have spare capacity: p50 drops
-  from ~45 to ~32 ms (default) and ~170 to ~88 ms (long context). Agent
-  turns gain most (63 → 32 ms and 222 → 95 ms), since their history is
-  what the other policies make backends recompute.
-- **It adds capacity only when prompts are long.** On the long-context
-  workload it serves 27.3 req/s at a 30 req/s target against 25.4–25.8.
-  On the default workload, peak throughput is about the same (90.0 at the
-  100 req/s target vs 87.6–87.8, then 86.2 vs 86.4 at 120). There, output
-  tokens dominate each request's cost, and caching doesn't save those.
+- **Prefix-aware routing raises the cache hit rate**: 85–86% at load
+  factor 1.0 and 90–93% at 1.25, against 78–82% for the others. The other
+  policies all get about the same hit rate: every backend caches the
+  shared system prompts, which are most of each prompt, but not each
+  conversation's history.
+- **It cuts typical TTFT**: p50 36 vs 45 ms on the default workload and
+  ~100 vs ~170 ms on long context (load factor 1.0, below saturation).
+  Agent turns gain most, since their history is what the other policies
+  make backends recompute.
+- **It adds capacity only when prompts are long.** On long context at
+  30 req/s it serves 26.6 (1.0) and 27.3 (1.25) req/s against 25.4–25.8.
+  On the default workload peak throughput is about the same (~87–90
+  req/s for every policy): output tokens dominate each request's cost
+  there, and caching doesn't save those.
 - **Least-loaded doesn't beat round-robin** on either workload. Backends
   are identical and requests are similar in size, so taking turns is
   already balanced.
 
 **Where prefix-aware routing loses**
 
-- **Tail latency for one-shot requests near saturation.** One-shot p99 is
-  340 vs 191 ms (default, 80 req/s) and 418 vs 131 ms (long context,
-  20 req/s), and overall p99 at 80 req/s is 321 vs 286 ms.
+- **At load factor 1.25: tail latency for one-shot requests near
+  saturation.** One-shot p99 340 vs 190 ms (default, 80 req/s) and 418 vs
+  131 ms (long context, 20 req/s). This is why the default is now 1.0.
   - Cause: following cache matches leaves load less even (404–463 requests
     per backend vs 435–436 for round-robin at 80 req/s). The load limit is
-    relative to the average, so near saturation it still lets a backend
+    relative to the average, so near saturation it still let a backend
     take more requests than its 16 slots. Requests sent there wait.
   - Evidence, reconstructed from the per-request CSVs (client timestamps,
     so approximate): under both policies, one-shots that arrive at a
     backend with fewer than 16 requests running get their first token in
-    at most 46–50 ms. Prefix sent 113 one-shots to full backends against
-    75 for round-robin (default, 80 req/s), and they waited longer there:
-    p50 110 vs 79 ms.
-  - A stricter load limit fixes it; see below.
+    at most 46–50 ms. Prefix (1.25) sent 113 one-shots to full backends
+    against 75 for round-robin (default, 80 req/s), and they waited longer
+    there: p50 110 vs 79 ms.
+- **At load factor 1.0: nowhere clearly, but some ties.** p99 at default
+  40 req/s is 252 vs 249 ms for round-robin, and one-shot p99 at 90 req/s
+  478 vs 476 ms: within single-run noise.
+- **1.0 vs 1.25 past saturation.** When every backend is full anyway, the
+  extra cache reuse of 1.25 means less work per request: on long context
+  at 30 req/s, 1.25 serves 27.3 req/s with p50 2.6 s against 26.6 req/s
+  and 4.2 s at 1.0. Below saturation 1.0 has the better tail, which is
+  what matters for throughput under a latency target.
 
 **Load factor: cache reuse against even load**
 
-Prefix-aware routing at load factors 1.0, 1.25 (default) and 1.5, at the
-rates where 1.25 lost (`bench/results/2026-12-06-*-prefix-lf*`, same Go
-code as the 1.25 runs). Generated from each `sweep.csv`:
+Prefix-aware routing at load factors 1.0, 1.25 and 1.5, at the rates
+where 1.25 lost. The 1.0 column is the default re-run
+(`*-prefix`); an earlier run with `-load-factor 1.0` at these rates
+(`*-prefix-lf1.0`) agrees within a few percent. Generated from each
+`sweep.csv`:
 
-**Default workload** — TTFT p50 / p99 / one-shot p99 in ms, cache hit rate
-
-| req/s | round-robin | prefix, 1.0 | prefix, 1.25 | prefix, 1.5 |
-|---:|---:|---:|---:|---:|
-| 60 | 45 / 250 / 47, 82% | 36 / 255 / 46, 85% | 32 / 214 / 47, 90% | 32 / 153 / 103, 92% |
-| 80 | 60 / 286 / 190, 82% | 38 / 265 / 176, 86% | 36 / 321 / 340, 91% | 80 / 610 / 666, 92% |
-| 90 | 192 / 584 / 476, 82% | 105 / 486 / 455, 86% | 120 / 511 / 520, 91% | 568 / 1485 / 1492, 92% |
-
-**Long-context workload** — TTFT p50 / p99 / one-shot p99 in ms, cache hit rate
+**Default workload**: TTFT p50 / p99 / one-shot p99 in ms, cache hit rate
 
 | req/s | round-robin | prefix, 1.0 | prefix, 1.25 | prefix, 1.5 |
 |---:|---:|---:|---:|---:|
-| 15 | 170 / 974 / 47, 78% | 102 / 947 / 47, 84% | 87 / 825 / 47, 91% | 85 / 532 / 47, 93% |
-| 20 | 170 / 984 / 131, 78% | 101 / 910 / 47, 85% | 87 / 771 / 418, 92% | 88 / 784 / 562, 93% |
-| 25 | 327 / 1490 / 1031, 78% | 152 / 1139 / 771, 84% | 113 / 1261 / 1276, 92% | 270 / 1963 / 1830, 93% |
+| 60 | 45 / 250 / 47, 82% | 36 / 242 / 46, 86% | 32 / 214 / 47, 90% | 32 / 153 / 103, 92% |
+| 80 | 60 / 286 / 190, 82% | 38 / 267 / 182, 86% | 36 / 321 / 340, 91% | 80 / 610 / 666, 92% |
+| 90 | 192 / 584 / 476, 82% | 115 / 516 / 478, 85% | 120 / 511 / 520, 91% | 568 / 1485 / 1492, 92% |
 
-- **1.0 fixes the one-shot tail.** It beats round-robin on every column
-  near saturation (default 80 req/s: p99 265 vs 286 ms, one-shot p99 176
-  vs 190 ms). It gives up some cache reuse: hit rate ~85% vs ~91%, and
-  ~640–740 requests per run are steered away from their best match.
-  Median TTFT stays well below round-robin's, though above 1.25's at low
-  load (102 vs 87 ms, long context at 15 req/s). At default 60 req/s its
-  p99 is 255 vs 250 ms for round-robin, within single-run noise.
+**Long-context workload**: TTFT p50 / p99 / one-shot p99 in ms, cache hit rate
+
+| req/s | round-robin | prefix, 1.0 | prefix, 1.25 | prefix, 1.5 |
+|---:|---:|---:|---:|---:|
+| 15 | 170 / 974 / 47, 78% | 102 / 900 / 47, 85% | 87 / 825 / 47, 91% | 85 / 532 / 47, 93% |
+| 20 | 170 / 984 / 131, 78% | 100 / 960 / 47, 85% | 87 / 771 / 418, 92% | 88 / 784 / 562, 93% |
+| 25 | 327 / 1490 / 1031, 78% | 144 / 1092 / 800, 85% | 113 / 1261 / 1276, 92% | 270 / 1963 / 1830, 93% |
+
+- **1.0 fixes the one-shot tail** (long context 20 req/s: 47 vs 418 ms at
+  1.25) and matches or beats round-robin on every column here except
+  ties within noise. It gives up some cache reuse: ~85% vs ~91% hits,
+  and the gateway logs show ~640–740 requests per run steered away from
+  their best match.
 - **1.5 loses badly near saturation.** It gains about one point of hit
   rate over 1.25, but at default 90 req/s its TTFT p50 is 568 ms against
-  192 ms for round-robin. Letting backends run further above average
-  queues more requests behind full backends.
+  192 ms for round-robin.
 - **At low load, a looser limit helps even the tail**: overall p99 at
-  default 60 req/s is 153 ms at 1.5 vs 214 at 1.25 and 255 at 1.0, though
+  default 60 req/s is 153 ms at 1.5 vs 214 at 1.25 and 242 at 1.0, though
   1.5's one-shot p99 rises (103 vs 46–47 ms).
-- So the best setting depends on load. Close to saturation, an even load
-  matters more than another few points of hit rate. The default is still
-  1.25; changing it, or capping load by backend slots instead of by the
-  average, is open.
+- Near saturation, even load matters more than a few more points of hit
+  rate. A limit tied to each backend's real capacity (its slots) instead
+  of the average might get both; not yet tried.
 
 ## Known limitations
 
