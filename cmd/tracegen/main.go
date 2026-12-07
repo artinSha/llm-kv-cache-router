@@ -78,17 +78,20 @@ func main() {
 		len(recs), agent, len(recs)-agent, cfg.Sessions, preset)
 }
 
-// presetArg returns the value of -preset in args, or "default".
+// presetArg returns the value of -preset in args, or "default". Like the
+// flag package it accepts -preset x, --preset x and -preset=x.
 func presetArg(args []string) string {
 	for i, a := range args {
-		a = strings.TrimPrefix(a, "-") // accept -preset and --preset
-		if a == "-preset" || a == "preset" {
-			if i+1 < len(args) {
-				return args[i+1]
-			}
+		if !strings.HasPrefix(a, "-") {
+			continue // a flag's value, not a flag
 		}
-		if v, ok := strings.CutPrefix(strings.TrimPrefix(a, "-"), "preset="); ok {
-			return v
+		name, value, hasValue := strings.Cut(strings.TrimPrefix(a[1:], "-"), "=")
+		switch {
+		case name != "preset":
+		case hasValue:
+			return value
+		case i+1 < len(args):
+			return args[i+1]
 		}
 	}
 	return "default"
