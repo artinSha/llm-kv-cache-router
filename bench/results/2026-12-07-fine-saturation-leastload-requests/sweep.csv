@@ -1,0 +1,7 @@
+label,target_rate,throughput_rps,ok,errors,ttft_p50_ms,ttft_p99_ms,ttft_agent_p50_ms,ttft_agent_p99_ms,ttft_oneshot_p50_ms,ttft_oneshot_p99_ms,e2e_p50_ms,e2e_p99_ms,cache_hit_rate,backend_cache_hit_rate_with_warmup,max_send_lag_ms
+leastload-requests,80,78.6,1743,0,51.7,292.2,67.5,307.0,35.1,185.9,681.8,922.1,0.8227,0.8175,1.7
+leastload-requests,82,80.6,1743,0,57.4,300.6,69.4,311.8,35.2,225.7,687.5,930.5,0.8254,0.8201,2.7
+leastload-requests,84,82.25,1743,0,67.6,380.8,80.2,390.9,37.6,286.4,697.5,1010.8,0.82,0.8155,2.8
+leastload-requests,86,84.15,1743,0,78.7,416.0,88.4,421.6,41.4,321.4,708.8,1045.7,0.8231,0.8184,8.5
+leastload-requests,88,85.66,1743,0,108.8,526.7,120.1,536.0,56.5,409.0,738.7,1156.7,0.822,0.8166,3.1
+leastload-requests,90,87.34,1743,0,187.3,596.7,193.5,627.5,150.7,526.7,817.2,1226.6,0.8227,0.8176,3.9

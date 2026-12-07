@@ -1,0 +1,15 @@
+{
+  "policy": "prefix",
+  "rates": [80,82,84,86,88,90],
+  "num_backends": 4,
+  "arrival_seed": 1,
+  "warmup": 200,
+  "backend_flags": "-prefill-per-token 100us -decode-per-token 10ms -max-concurrency 16 -cache-blocks 8192",
+  "backends": "fake backends started by this script",
+  "trace_flags": "-seed 1 -sessions 200 -concurrent-sessions 32",
+  "gateway_flags": "-load-factor 1.25",
+  "git_commit": "cdfd75098bfdadf3e9fe37fc6a11de213233cc63",
+  "date": "2026-12-07T07:48:25Z",
+  "machine": "Darwin arm64, 12 CPUs",
+  "go": "go1.27.4"
+}
