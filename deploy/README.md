@@ -81,5 +81,7 @@ registry needed), and installs Prometheus and KEDA at pinned chart versions.
   traffic and route worse. Sharing that state is not done yet.
 
 To use real models, replace the fake backend's image and arguments with
-vLLM's (it serves the same API and reports cached tokens), and match the
-gateway's `-index-blocks` and `-block-size` to vLLM's cache.
+vLLM's (it serves the same API), check a server with `cmd/preflight`, and
+set the gateway's `-index-blocks` as preflight suggests: the gateway
+counts its blocks in its own estimated tokens, so it's vLLM's cache size
+converted to those, not vLLM's block count. See `bench/VLLM.md`.

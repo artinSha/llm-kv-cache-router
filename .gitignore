@@ -24,3 +24,4 @@ coverage.*
 /traces/*.jsonl
 !/traces/sample.jsonl
 __pycache__/
+/bench/vllm/logs/

@@ -302,7 +302,9 @@ Two runs, prefix routing, queue of 20 slots per backend. Run 2
   × output tokens`, with a concurrency cap). It doesn't model batching, so
   concurrent requests don't slow each other's decode; load shows up only as
   queueing for a slot. Absolute numbers aren't GPU numbers. Comparisons
-  between policies on the same settings are the point.
+  between policies on the same settings are the point. The tools to
+  run the same benchmarks on vLLM and to fit the fake backend to it
+  are ready (`bench/VLLM.md`), but no GPU run has been done yet.
 - **Fixed conversations.** The trace fixes every turn in advance, assistant
   replies included, so replay can stay open-loop. A real agent waits for a
   reply before sending its next turn. Here, under overload, turn k+1 can
@@ -315,7 +317,8 @@ Two runs, prefix routing, queue of 20 slots per backend. Run 2
   ran across a sleep before this was noticed; they were re-run at the same
   commits (originals and notes in each sweep's `slept/` folder). The
   scripts now keep the Mac awake with `caffeinate`, which prevents idle
-  sleep but not sleep from closing the lid. Two re-runs matched
+  sleep but not sleep from closing the lid, and check the power log
+  afterwards, writing `SLEPT.txt` if the Mac slept. Two re-runs matched
   within 1%; the third (prefix 1.25, long context, 30 req/s, past
   saturation) moved p99 from 5484 to 6056 ms.
 - **Single machine.** Generator, gateway and backends share one machine's
