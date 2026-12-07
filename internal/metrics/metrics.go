@@ -82,10 +82,10 @@ func (m *Metrics) GaugeFunc(name, help string, fn func() float64) {
 	m.reg.MustRegister(prometheus.NewGaugeFunc(prometheus.GaugeOpts{Name: name, Help: help}, fn))
 }
 
-// CounterFunc adds a counter read from fn at each collection. fn must
-// never decrease.
-func (m *Metrics) CounterFunc(name, help string, fn func() float64) {
-	m.reg.MustRegister(prometheus.NewCounterFunc(prometheus.CounterOpts{Name: name, Help: help}, fn))
+// CounterFunc adds a counter read from fn at each collection, with fixed
+// labels (may be nil). fn must never decrease.
+func (m *Metrics) CounterFunc(name, help string, labels map[string]string, fn func() float64) {
+	m.reg.MustRegister(prometheus.NewCounterFunc(prometheus.CounterOpts{Name: name, Help: help, ConstLabels: labels}, fn))
 }
 
 // BackendUp adds gateway_backend_up{backend}: 1 if the backend is usable,
