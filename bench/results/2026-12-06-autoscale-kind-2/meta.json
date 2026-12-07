@@ -1,0 +1,7 @@
+{
+  "git_commit": "68b310ea10d60e86051df22d672168fedc0a078b",
+  "date": "2026-12-07T05:06:38Z",
+  "cluster": "kind v0.33.0, v1.37.0",
+  "machine": "Darwin arm64, 12 CPUs, Docker VM 12 CPUs 8321232896 bytes",
+  "manifests": "deploy/k8s at the commit above"
+}

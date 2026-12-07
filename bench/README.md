@@ -248,31 +248,52 @@ for 150 s, then 20 req/s again, while recording backend replicas every
 5 s. KEDA aims for 12 active requests (waiting or running) per backend.
 See `deploy/README.md` for how the pieces fit.
 
-From `bench/results/2026-12-06-autoscale-kind` (one run; prefix routing,
-queue of 20 slots per backend):
+Two runs, prefix routing, queue of 20 slots per backend. Run 2
+(`bench/results/2026-12-06-autoscale-kind-2`) is complete. Run 1
+(`...-autoscale-kind`) lost its last phase to the Mac sleeping (see its
+`NOTES.md`), so only its first two phases are shown.
 
-| phase | req/s | requests | errors / 429s | TTFT p50 / p99 (ms) | cache hit rate | ready backends |
+| run: phase | req/s | requests | errors / 429s | TTFT p50 / p99 (ms) | cache hit rate | ready backends |
 |---|---:|---:|---:|---:|---:|---:|
-| low | 20 | 1800 | 0 / 0 | 35 / 275 | 87% | 2–3 |
-| high | 70 | 10500 | 0 / 0 | 37 / 283 | 85% | 3–5 |
+| 2: low | 20 | 1800 | 0 / 0 | 35 / 229 | 87% | 2 |
+| 2: high | 70 | 10500 | 0 / 0 | 37 / 541 | 84% | 5 |
+| 2: low again | 20 | 3000 | 0 / 0 | 36 / 293 | 85% | 2–5 |
+| 1: low | 20 | 1800 | 0 / 0 | 35 / 275 | 87% | 2–3 |
+| 1: high | 70 | 10500 | 0 / 0 | 37 / 283 | 85% | 3–5 |
 
-- **Scale-up kept up with demand.** More backends were requested
-  9 s after the high phase began (samples are 5 s apart), 4 were
-  ready in the first 10 s window, and the pool settled at 5 (about 50
-  active requests / 12 per backend). No errors and no 429s; TTFT p99
-  in the high phase (283 ms) is close to the low phase's (275 ms).
-- **Small details.** A burst near the end of the low phase briefly took
-  the pool to 3 (the pod and Mac clocks agree within 0.1 s, so it's not a
-  timing artifact). The gateway sees each new backend one DNS lookup
-  (~5 s) after it's ready, as designed.
+- **Scale-up was quick, and no request failed.** More backends were
+  requested 4 s (run 2) and 9 s (run 1) after the load rose. The
+  difference is timing luck: the signal passes through a 5 s Prometheus
+  scrape and a 15 s HPA check, and the samples here are 5 s apart. Both
+  runs settled at 5 backends (about 50 active requests / 12).
+- **The first 10 s of high load are the cost.** In run 2 the new pods
+  were ready 4 s in, but the gateway only learns of backends at its next
+  DNS lookup (every 5 s). Until then 2 backends took 70 req/s; the sample
+  at 4 s shows 42 requests waiting in the gateway's queue. TTFT p99
+  was 917 ms in that 10 s window, against 265 ms for the rest of the
+  high phase. That
+  window alone is why run 2's high-phase p99 (541 ms) is above run 1's
+  (283 ms): run 1 entered the high phase with 3 backends, left over from a
+  burst, so its first 10 s were milder (p99 387 ms). The queue absorbed it
+  without errors or 429s. A shorter DNS interval, or watching the
+  Kubernetes API instead of DNS, would shrink that window.
+- **Scale-down removed one backend per 15 s, as configured,** reaching
+  4, 3 and 2 backends 35, 51 and 67 s after the load dropped, with no errors.
+  It began sooner than the 60 s window suggests because the window
+  counts from the HPA's last reading that called for 5 backends, not
+  from the load drop. Demand in the high phase sat on the 4/5 boundary
+  (36–65 active requests), so that reading came shortly before the drop.
+  This is inferred: the HPA's own readings aren't recorded here.
+- **The hit rate dipped after the load dropped, but not because of the
+  removals.** In the second low phase it was 82% before the first
+  backend was removed and 86% once the pool was back at 2 (87% in the
+  first low phase). Its cause isn't known yet.
 - **This flatters scale-up.** A fake backend pod is ready in a second or
   two. A vLLM pod has to load a model first, often minutes, and the queue
   and 429s would have to cover that gap. Worth measuring in milestone 6.
-- **Cache hit rate dipped** (87% to 85%) as new backends started with
-  empty caches.
-- **Scale-down isn't measured yet.** The laptop lid was closed 22 s after
-  the load dropped, and the Mac slept; see the run's `NOTES.md`. It needs
-  a re-run.
+- These are single runs: the low phase's p99 was 229 ms in one and 275
+  ms in the other with nothing changed, so treat differences of that
+  size as noise.
 
 ## Known limitations
 

@@ -1,0 +1,6 @@
+phase low1 start 1796619475 rate 20
+phase low1 end 1796619564
+phase high start 1796619565 rate 70
+phase high end 1796619717
+phase low2 start 1796619717 rate 20
+phase low2 end 1796619867

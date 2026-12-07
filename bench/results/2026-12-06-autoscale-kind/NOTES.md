@@ -11,3 +11,6 @@ can't prevent sleep when the lid closes.
   gaps, and summary.json's low2 duration (3038 s) and
   "low_start_to_back_at_min" (1992 s) measure the sleep, not the system.
   The scale-down needs a re-run with the lid open.
+
+The re-run with the lid open, 2026-12-06-autoscale-kind-2, measures the
+scale-down.
