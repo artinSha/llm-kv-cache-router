@@ -1,0 +1,2 @@
+vllm:prefix_cache_queries_total 6418135
+vllm:prefix_cache_hits_total 5383680
