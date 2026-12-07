@@ -115,3 +115,25 @@ func TestBreakerOpensAndRecovers(t *testing.T) {
 		t.Fatal("one failure after a success reopened the breaker")
 	}
 }
+
+func TestSetBackendsAddsAndRemoves(t *testing.T) {
+	var downs, removed []string
+	tr := New([]*router.Backend{{ID: "a"}, {ID: "b"}}, Config{Logger: quiet,
+		OnDown:   func(id string) { downs = append(downs, id) },
+		OnRemove: func(id string) { removed = append(removed, id) }})
+	tr.Report("b", true) // some state that must not leak into a new "b"
+
+	tr.SetBackends([]*router.Backend{{ID: "a"}, {ID: "c"}})
+	if got := ids(tr.Available()); !slices.Equal(got, []string{"a", "c"}) {
+		t.Fatalf("available %v, want [a c]", got)
+	}
+	if !slices.Equal(downs, []string{"b"}) || !slices.Equal(removed, []string{"b"}) {
+		t.Fatalf("OnDown %v OnRemove %v, want [b] for both", downs, removed)
+	}
+	if st := tr.States(); len(st) != 2 || !st["a"] || !st["c"] {
+		t.Fatalf("States %v", st)
+	}
+	if tr.Len() != 2 {
+		t.Fatalf("Len %d, want 2", tr.Len())
+	}
+}

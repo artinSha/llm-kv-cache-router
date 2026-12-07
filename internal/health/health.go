@@ -36,12 +36,14 @@ type Config struct {
 	Cooldown     time.Duration // how long an opened breaker keeps a backend out (5s)
 
 	// OnDown is called (outside the tracker's lock) when health checks mark
-	// a backend down. Down usually means the process died or restarted, so
-	// its cache is gone; the gateway uses this to forget the backend's
+	// a backend down, or it's removed from the pool. Either way its cache
+	// is probably gone; the gateway uses this to forget the backend's
 	// cache contents.
 	OnDown func(id string)
-	Client *http.Client // for health checks (default: a plain client)
-	Logger *slog.Logger
+	// OnRemove is called (outside the lock) when a backend leaves the pool.
+	OnRemove func(id string)
+	Client   *http.Client // for health checks (default: a plain client)
+	Logger   *slog.Logger
 }
 
 func (c *Config) setDefaults() {
@@ -103,6 +105,59 @@ func New(backends []*router.Backend, cfg Config) *Tracker {
 	return t
 }
 
+// SetBackends replaces the pool, for when backends come and go (say,
+// found through DNS). New backends start as up; backends no longer listed
+// are forgotten. Order should be stable, e.g. sorted by ID.
+func (t *Tracker) SetBackends(backends []*router.Backend) {
+	t.mu.Lock()
+	keep := make(map[string]bool, len(backends))
+	for _, b := range backends {
+		keep[b.ID] = true
+		if _, ok := t.state[b.ID]; !ok {
+			t.state[b.ID] = &backendState{}
+			t.cfg.Logger.Info("backend added", "backend", b.ID)
+		}
+	}
+	var removed []string
+	for id := range t.state {
+		if !keep[id] {
+			delete(t.state, id)
+			removed = append(removed, id)
+			t.cfg.Logger.Info("backend removed", "backend", id)
+		}
+	}
+	t.backends = backends
+	t.mu.Unlock()
+
+	for _, id := range removed {
+		if t.cfg.OnDown != nil {
+			t.cfg.OnDown(id)
+		}
+		if t.cfg.OnRemove != nil {
+			t.cfg.OnRemove(id)
+		}
+	}
+}
+
+// States returns whether each backend in the pool is usable now.
+func (t *Tracker) States() map[string]bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	now := t.now()
+	out := make(map[string]bool, len(t.state))
+	for id, s := range t.state {
+		out[id] = !s.down && !now.Before(s.openUntil)
+	}
+	return out
+}
+
+// Len returns how many backends are in the pool, usable or not.
+func (t *Tracker) Len() int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return len(t.backends)
+}
+
 // Available returns the backends that may take a request now, in their
 // configured order: not marked down and without an open breaker.
 func (t *Tracker) Available() []*router.Backend {
@@ -159,8 +214,11 @@ func (t *Tracker) Run(ctx context.Context) {
 
 // CheckAll checks every backend once, in parallel, and records the results.
 func (t *Tracker) CheckAll(ctx context.Context) {
+	t.mu.Lock()
+	backends := t.backends
+	t.mu.Unlock()
 	var wg sync.WaitGroup
-	for _, b := range t.backends {
+	for _, b := range backends {
 		wg.Go(func() {
 			ok := t.check(ctx, b)
 			if ctx.Err() == nil {
@@ -189,7 +247,11 @@ func (t *Tracker) check(ctx context.Context, b *router.Backend) bool {
 
 func (t *Tracker) recordCheck(id string, ok bool) {
 	t.mu.Lock()
-	s := t.state[id]
+	s, found := t.state[id]
+	if !found { // removed while being checked
+		t.mu.Unlock()
+		return
+	}
 	wentDown := false
 	if ok {
 		s.checkFails = 0
