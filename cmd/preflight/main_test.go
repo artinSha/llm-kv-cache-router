@@ -104,3 +104,14 @@ vllm:cache_config_info{block_size="16",cache_dtype="auto",num_gpu_blocks="5000"}
 		t.Fatalf("got %+v", m)
 	}
 }
+
+// A server with caching off (it reports cached_tokens: 0) fails, and
+// says the prompt wasn't found rather than that hits aren't visible.
+func TestNoCacheFails(t *testing.T) {
+	cfg := fakebackend.DefaultConfig()
+	cfg.PrefillPerToken, cfg.DecodePerToken, cfg.CacheBlocks = 0, 0, 0
+	out, failed := runChecks(t, fakebackend.New(cfg).Handler())
+	if !failed || !strings.Contains(out, "not found in the cache") {
+		t.Fatalf("want a not-found failure, got:\n%s", out)
+	}
+}

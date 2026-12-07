@@ -101,97 +101,113 @@ func (c *checker) run(recs []trace.Record, blockSize int) {
 		c.fail("the trace has no request with tools to test with")
 		return
 	}
-
 	if code, err := c.status(http.MethodGet, "/health"); err != nil || code != http.StatusOK {
 		c.fail("GET /health: %v (status %d)", err, code)
 		return
 	}
 	c.ok("server is up")
-
 	maxModelLen := c.checkModel(req.Model)
-
 	if !c.reset() {
 		return
 	}
+	first, ok := c.checkAccepted(rec, req)
+	if !ok || !c.checkCacheHit(rec) {
+		return
+	}
+	c.checkTools(rec, first)
+	if !c.checkReset(rec) {
+		return
+	}
+	c.sizes(recs, first, req, maxModelLen, blockSize, c.counters())
+}
 
-	// 1. The request is accepted and the reply is what the trace asks for.
-	first := c.send(rec)
-	if !first.OK() {
-		c.fail("trace request refused: %s", first.Err)
-		if strings.Contains(first.Err, "tool") {
+// checkAccepted: the trace's request is accepted, and the reply has token
+// counts and the length the trace asks for.
+func (c *checker) checkAccepted(rec trace.Record, req *openai.ChatCompletionRequest) (loadgen.Result, bool) {
+	r := c.send(rec)
+	if !r.OK() {
+		c.fail("trace request refused: %s", r.Err)
+		if strings.Contains(r.Err, "tool") {
 			c.info("regenerate the trace with tracegen -tool-choice none, or start vLLM with tool parsing on")
 		}
-		return
+		return r, false
 	}
-	if first.PromptTokens == 0 {
+	if r.PromptTokens == 0 {
 		c.fail("no token counts in the stream (stream_options.include_usage ignored?)")
-		return
+		return r, false
 	}
-	c.ok("trace request accepted: %d prompt tokens, first token after %v", first.PromptTokens, first.TTFT.Round(time.Millisecond))
-	if want := req.OutputLimit(); first.OutputTokens != want {
-		c.warn("reply was %d tokens, the trace asks for %d: replies will vary in length (regenerate the trace with tracegen -ignore-eos)", first.OutputTokens, want)
+	c.ok("trace request accepted: %d prompt tokens, first token after %v", r.PromptTokens, r.TTFT.Round(time.Millisecond))
+	if want := req.OutputLimit(); r.OutputTokens != want {
+		c.warn("reply was %d tokens, the trace asks for %d: replies will vary in length (regenerate the trace with tracegen -ignore-eos)", r.OutputTokens, want)
 	} else {
 		c.ok("reply is exactly max_tokens (%d) long", want)
 	}
+	return r, true
+}
 
-	// 2. A repeat finds the prompt in the cache, visibly.
-	before := c.counters()
-	second := c.send(rec)
-	after := c.counters()
-	if !second.OK() {
-		c.fail("repeated request failed: %s", second.Err)
-		return
-	}
-	hitsSeen := before != nil && after != nil && after.hits > before.hits
+// checkCacheHit: sent again, the prompt is found in the cache, and the
+// hit is visible per request or at least in /metrics.
+func (c *checker) checkCacheHit(rec trace.Record) bool {
+	r, hits := c.sendCounted(rec)
 	switch {
-	case second.CachedReported && second.CachedTokens > 0:
-		c.ok("repeat found %d of %d prompt tokens in the cache (per-request cached_tokens works)", second.CachedTokens, second.PromptTokens)
-	case hitsSeen:
+	case !r.OK():
+		c.fail("repeated request failed: %s", r.Err)
+		return false
+	case r.CachedReported && r.CachedTokens > 0:
+		c.ok("repeat found %d of %d prompt tokens in the cache (per-request cached_tokens works)", r.CachedTokens, r.PromptTokens)
+		return true
+	case r.CachedReported:
+		c.fail("the repeated prompt was not found in the cache (is prefix caching on?)")
+		return false
+	case hits > 0:
 		c.warn("no per-request cached_tokens; the hit rate will come from /metrics (backend_cache_hit_rate_with_warmup)")
-		c.ok("repeat found %.0f prompt tokens in the cache (from /metrics)", after.hits-before.hits)
-	case before == nil:
+		c.ok("repeat found %.0f prompt tokens in the cache (from /metrics)", hits)
+		return true
+	case hits < 0:
 		c.fail("no cache hit visible: no cached_tokens in replies and no vllm:prefix_cache_* counters in /metrics")
-		return
+		return false
 	default:
 		c.fail("the repeated prompt was not found in the cache (is prefix caching on?)")
+		return false
+	}
+}
+
+// checkTools: the tools are part of the prompt (some vLLM versions drop
+// them with tool_choice "none"). Only warns: the benchmark still works.
+func (c *checker) checkTools(rec trace.Record, withTools loadgen.Result) {
+	bare, err := withoutTools(rec)
+	if err != nil {
 		return
 	}
-
-	// 3. The tools are part of the prompt.
-	if bare, err := withoutTools(rec); err == nil {
-		r := c.send(bare)
-		switch {
-		case !r.OK():
-			c.warn("request without tools failed (%s); couldn't check that tools are in the prompt", r.Err)
-		case r.PromptTokens < first.PromptTokens:
-			c.ok("tools are in the prompt (%d of its tokens)", first.PromptTokens-r.PromptTokens)
-		default:
-			c.warn("tools don't change the prompt size: the server seems to drop them (vLLM: check --exclude-tools-when-tool-choice-none)")
-		}
-	}
-
-	// 4. Resetting the cache works, so every benchmark run can start cold.
-	if !c.reset() {
-		return
-	}
-	before = c.counters()
-	third := c.send(rec)
-	after = c.counters()
-	// Any hit at all means the reset didn't empty the cache.
-	stillCached := third.CachedTokens > 0 ||
-		(!third.CachedReported && before != nil && after != nil && after.hits > before.hits)
+	r := c.send(bare)
 	switch {
-	case !third.OK():
-		c.fail("request after reset failed: %s", third.Err)
-		return
-	case stillCached:
+	case !r.OK():
+		c.warn("request without tools failed (%s); couldn't check that tools are in the prompt", r.Err)
+	case r.PromptTokens < withTools.PromptTokens:
+		c.ok("tools are in the prompt (%d of its tokens)", withTools.PromptTokens-r.PromptTokens)
+	default:
+		c.warn("tools don't change the prompt size: the server seems to drop them (vLLM: check --exclude-tools-when-tool-choice-none)")
+	}
+}
+
+// checkReset: after POST /reset_prefix_cache the prompt isn't cached any
+// more, so every benchmark run can start cold. Any hit at all fails.
+func (c *checker) checkReset(rec trace.Record) bool {
+	if !c.reset() {
+		return false
+	}
+	r, hits := c.sendCounted(rec)
+	switch {
+	case !r.OK():
+		c.fail("request after reset failed: %s", r.Err)
+		return false
+	case r.CachedTokens > 0 || hits > 0:
 		c.fail("after POST /reset_prefix_cache the prompt was still cached")
-		return
+		return false
 	default:
 		c.ok("POST /reset_prefix_cache empties the cache")
+		return true
 	}
-
-	c.sizes(recs, first, req, maxModelLen, blockSize, after)
 }
 
 // sizes reports the real-to-estimated token ratio and what it means for
@@ -253,6 +269,18 @@ func withoutTools(rec trace.Record) (trace.Record, error) {
 
 func (c *checker) send(rec trace.Record) loadgen.Result {
 	return loadgen.Send(context.Background(), c.client, c.url, rec)
+}
+
+// sendCounted sends rec and also returns how many cache hits the server's
+// /metrics counted meanwhile, or -1 if it has no such counters.
+func (c *checker) sendCounted(rec trace.Record) (loadgen.Result, float64) {
+	before := c.counters()
+	r := c.send(rec)
+	after := c.counters()
+	if before == nil || after == nil {
+		return r, -1
+	}
+	return r, after.hits - before.hits
 }
 
 func (c *checker) status(method, path string) (int, error) {
