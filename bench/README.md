@@ -202,9 +202,9 @@ after the kill, one run each. Generated from each `failover.json`;
   reply has started it can't be moved, so those end with an error event.
 - **The circuit breaker did the work.** Those cut-off streams tripped it
   within milliseconds; health checks marked b1 down ~1.8 s later. The
-  retry on another backend was never used (no retries in the logs), so
-  this run doesn't measure it; unit tests cover it. A backend that dies
-  while idle would rely on the retry until checks catch it.
+  retry on another backend was never used (no retries in the logs): at
+  50 req/s the breaker opened before any new request reached b1. The
+  low-load run below is the one that exercises the retry.
 - **Without failure handling, prefix routing is far worse than
   round-robin: 90% vs 25% of requests after the kill failed.** A dead
   backend refuses requests instantly, so it always has the fewest
@@ -214,6 +214,24 @@ after the kill, one run each. Generated from each `failover.json`;
 - **After a restart**, b1 is back 1.7 s later (two passed checks), gets
   an even share again, and has an 86% hit rate on its new requests: the
   shared system prompts refill its cache within seconds.
+
+**At low load, the retry covers the gap.** The same test at 5 req/s
+(`bench/results/2026-12-07-failover-prefix-5rps`, b1 killed 15 s in, one
+run). b1 was serving a single stream when it died, so the breaker
+didn't open at once and the next requests routed to b1 found it gone.
+From the gateway log, times after the kill:
+
+| after kill | what happened |
+|---:|---|
+| +0.00 s | the one stream b1 was serving ends with an error event |
+| +0.13 s | a request routed to b1 gets "connection refused" and is retried on another backend |
+| +0.43 s | a second one, likewise; the third failure in a row opens the breaker |
+| +1.81 s | health checks mark b1 down |
+
+1 of 1943 requests failed, the stream running at the kill; none sent
+after the kill failed. Only a request the backend never answered is
+retried, so a client can't get two replies; a stream that has started
+is never retried. TTFT p99 from 5 s after the kill to the end was 230 ms.
 
 ## Overload: the bounded queue
 
