@@ -102,7 +102,9 @@ def main(out):
 
     # Reaction times, from the scaling samples (5 s apart, so +-5 s).
     high, low2 = phases["high"], phases["low2"]
-    start_desired = next(s["desired_replicas"] for s in scaling if s["t"] >= high["start"] - t0)
+    # The baseline is the last sample before the high phase: the first one
+    # inside it may already show the scale-up (KEDA can react within 5 s).
+    start_desired = [s["desired_replicas"] for s in scaling if s["t"] < high["start"] - t0][-1]
     during_high = [s for s in scaling if high["start"] - t0 <= s["t"] < high["end"] - t0]
     peak = max(s["ready_replicas"] for s in during_high)
     first_up = next((s["t"] for s in during_high if s["desired_replicas"] > start_desired), None)
