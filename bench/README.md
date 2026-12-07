@@ -170,6 +170,37 @@ where 1.25 lost. The 1.0 column is the default re-run
   rate. A limit tied to each backend's real capacity (its slots) instead
   of the average might get both; not yet tried.
 
+## Estimated against measured hit rate
+
+The gateway can't see inside the backends. Its prefix index records
+which prompt blocks it sent to each backend and assumes they're still
+cached. When it routes a request it counts how many of the request's
+blocks the index says are already at the chosen backend, and reports
+the total as `gateway_prefix_expected_cached_blocks_total` (and in its
+shutdown log). `bench/collect.py` puts that estimate in `sweep.csv`
+next to what the backends reported, both counted over every request,
+warmup included.
+
+From `python3 bench/estimate.py`, over the 28 prefix-routed runs that
+have both (the 2026-12-07 sweeps): the estimate is 0.04–0.19 points
+*above* the measured rate in every run, e.g. 85.46% vs 85.29% (default
+workload, 92 req/s) and 84.36% vs 84.31% (long context, 20 req/s).
+
+- **The whole gap is the last, partial block.** The gateway counts
+  whole 16-token blocks; the backends divide by every prompt token,
+  including a final partial block that is never cached. Dividing the
+  backends' cached tokens by the tokens in whole blocks instead gives
+  85.46% and 84.36%, the gateway's figures to two decimals (per-request
+  CSVs of those two runs). The gap is bigger on the default workload
+  because its prompts are shorter, so the leftover is a larger share.
+- **So on the fake backend the index is exact,** which is what one
+  would expect: the gateway and the fake backend use the same
+  tokenizer, the same block size, the same cache size and the same LRU
+  order. It says nothing yet about real backends. vLLM tokenizes
+  differently, evicts under memory pressure from running requests, and
+  may be restarted, so there the estimate will drift above the measured
+  rate. Milestone 6 would measure by how much.
+
 ## Failure handling (kill a backend)
 
 `bench/run_failover.sh` kills one backend with SIGKILL partway through a
