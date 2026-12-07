@@ -33,13 +33,7 @@ func isEventStream(h http.Header) bool {
 // onEvent, if not nil, is called with each event after it's sent (for
 // metrics).
 func relaySSE(w http.ResponseWriter, body io.Reader, onEvent func(event []byte)) error {
-	flusher, _ := w.(http.Flusher)
-	flush := func() {
-		if flusher != nil {
-			flusher.Flush()
-		}
-	}
-
+	rc := http.NewResponseController(w) // to flush each event out at once
 	br := bufio.NewReaderSize(body, 32<<10)
 	var event bytes.Buffer
 	for {
@@ -53,7 +47,7 @@ func relaySSE(w http.ResponseWriter, body io.Reader, onEvent func(event []byte))
 			if _, werr := w.Write(event.Bytes()); werr != nil {
 				return werr // client is gone; nobody to tell
 			}
-			flush()
+			rc.Flush()
 			if onEvent != nil {
 				onEvent(event.Bytes())
 			}
@@ -69,7 +63,7 @@ func relaySSE(w http.ResponseWriter, body io.Reader, onEvent func(event []byte))
 		}
 		// Drop the half-received event and end with an error event.
 		writeSSEError(w, "upstream stream ended unexpectedly: "+err.Error())
-		flush()
+		rc.Flush()
 		return errors.Join(errTruncated, err)
 	}
 }
@@ -93,7 +87,7 @@ func writeSSEError(w io.Writer, msg string) {
 // single JSON document, so an error can't be added to its end. If copying
 // fails it returns errTruncated, and the caller drops the connection.
 func relayBody(w http.ResponseWriter, body io.Reader) error {
-	flusher, _ := w.(http.Flusher)
+	rc := http.NewResponseController(w)
 	buf := make([]byte, 32<<10)
 	for {
 		n, err := body.Read(buf)
@@ -101,9 +95,7 @@ func relayBody(w http.ResponseWriter, body io.Reader) error {
 			if _, werr := w.Write(buf[:n]); werr != nil {
 				return werr
 			}
-			if flusher != nil {
-				flusher.Flush()
-			}
+			rc.Flush()
 		}
 		if err == io.EOF {
 			return nil
