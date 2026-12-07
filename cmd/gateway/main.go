@@ -32,115 +32,173 @@ import (
 )
 
 func main() {
-	addr := flag.String("addr", ":8000", "listen address")
-	backendsFlag := flag.String("backends", "",
-		"comma-separated backends, each URL or id=URL (id defaults to host:port)")
-	backendsDNS := flag.String("backends-dns", "",
-		"find backends by DNS instead: name:port, one backend per address (e.g. a Kubernetes headless Service)")
-	dnsInterval := flag.Duration("dns-interval", 5*time.Second, "with -backends-dns: time between lookups")
-	policy := flag.String("policy", "roundrobin", "routing policy: roundrobin, leastload-requests, leastload-tokens, prefix")
-	blockSize := flag.Int("block-size", prefix.DefaultBlockSize, "tokens per prefix block; match the backends' cache block size")
-	pcfg := router.DefaultPrefixConfig()
-	flag.Float64Var(&pcfg.LoadFactor, "load-factor", pcfg.LoadFactor,
-		"prefix policy: how far above average load a backend may go (>= 1); higher favours cache reuse")
-	flag.IntVar(&pcfg.MinMatchBlocks, "min-match-blocks", pcfg.MinMatchBlocks, "prefix policy: shortest cache match to follow, in blocks")
-	flag.IntVar(&pcfg.IndexBlocks, "index-blocks", pcfg.IndexBlocks, "prefix policy: assumed cache size per backend, in blocks")
-
-	apiKeys := flag.String("api-keys", "", "require API keys: key=tenant,key=tenant (default: accept all)")
-	rateLimit := flag.Float64("rate-limit", 0, "requests per second allowed per tenant (0 = no limit)")
-	rateBurst := flag.Int("rate-burst", 10, "requests a tenant may send at once before -rate-limit applies")
-	maxRunning := flag.Int("max-running", 0, "most requests at the backends at once; more wait in line (0 = no limit)")
-	perBackend := flag.Int("max-running-per-backend", 0,
-		"like -max-running, but this many per backend in the pool, following it as it changes")
-	maxQueue := flag.Int("max-queue", 256, "with -max-running: most requests waiting; beyond this, 429")
-	healthInterval := flag.Duration("health-interval", time.Second, "time between backend health checks (0 = no health checks or circuit breaker)")
-	retries := flag.Int("retries", 1, "other backends to try when one can't be reached")
-	flag.Parse()
-
+	f := parseFlags()
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	fail := func(msg string, args ...any) {
-		log.Error(msg, args...)
-		os.Exit(2)
-	}
-
-	if (*backendsFlag == "") == (*backendsDNS == "") {
-		fail("give exactly one of -backends or -backends-dns")
-	}
-	if *maxRunning > 0 && *perBackend > 0 {
-		fail("give at most one of -max-running and -max-running-per-backend")
-	}
-	var (
-		backends []*router.Backend
-		lookup   discovery.LookupFunc
-		err      error
-	)
-	if *backendsDNS != "" {
-		if *healthInterval <= 0 {
-			fail("-backends-dns needs health checks (-health-interval > 0)")
-		}
-		lookup, err = discovery.DNS(*backendsDNS)
-	} else {
-		backends, err = parseBackends(*backendsFlag)
-	}
-	if err != nil {
-		fail("invalid backends", "err", err)
-	}
-	rt, err := newRouter(*policy, pcfg)
-	if err != nil {
-		fail("invalid -policy", "err", err)
-	}
-
-	tenants, err := admission.ParseTenants(*apiKeys)
-	if err != nil {
-		fail("invalid -api-keys", "err", err)
-	}
-	met := metrics.New()
-	cfg := api.Config{
-		Router:      rt,
-		Backends:    backends,
-		BlockSize:   *blockSize,
-		Logger:      log,
-		Metrics:     met,
-		Tenants:     tenants,
-		MaxAttempts: 1 + max(*retries, 0),
-	}
-	if *rateLimit > 0 {
-		cfg.Limiter = admission.NewRateLimiter(*rateLimit, *rateBurst)
-	}
-	switch {
-	case *maxRunning > 0:
-		cfg.Queue = admission.NewQueue(*maxRunning, *maxQueue)
-	case *perBackend > 0:
-		cfg.Queue = admission.NewQueue(*perBackend*len(backends), *maxQueue)
-	}
-	addPrefixMetrics(met, rt)
-
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	if *healthInterval > 0 {
-		tracker := newTracker(backends, *healthInterval, rt, met, log)
+	cfg, err := build(ctx, f, log)
+	if err != nil {
+		log.Error(err.Error())
+		os.Exit(2)
+	}
+	if err := serve(ctx, f.addr, api.New(cfg).Handler()); err != nil {
+		log.Error("server failed", "err", err)
+		os.Exit(1)
+	}
+
+	// Record how the prefix policy made its choices, for benchmark notes.
+	if p, ok := cfg.Router.(*router.PrefixAware); ok {
+		d := p.Decisions()
+		log.Info("prefix decisions", "match", d.Match, "hashed", d.Hashed,
+			"no_blocks", d.NoBlocks, "overruled", d.Overruled)
+	}
+}
+
+// flags are the command-line settings.
+type flags struct {
+	addr                 string
+	backends             string // static list
+	backendsDNS          string // or a DNS name to look up
+	dnsInterval          time.Duration
+	policy               string
+	blockSize            int
+	prefix               router.PrefixConfig
+	apiKeys              string
+	rateLimit            float64
+	rateBurst            int
+	maxRunning           int
+	maxRunningPerBackend int
+	maxQueue             int
+	healthInterval       time.Duration
+	retries              int
+}
+
+func parseFlags() flags {
+	f := flags{prefix: router.DefaultPrefixConfig()}
+	flag.StringVar(&f.addr, "addr", ":8000", "listen address")
+	flag.StringVar(&f.backends, "backends", "",
+		"comma-separated backends, each URL or id=URL (id defaults to host:port)")
+	flag.StringVar(&f.backendsDNS, "backends-dns", "",
+		"find backends by DNS instead: name:port, one backend per address (e.g. a Kubernetes headless Service)")
+	flag.DurationVar(&f.dnsInterval, "dns-interval", 5*time.Second, "with -backends-dns: time between lookups")
+	flag.StringVar(&f.policy, "policy", "roundrobin", "routing policy: roundrobin, leastload-requests, leastload-tokens, prefix")
+	flag.IntVar(&f.blockSize, "block-size", prefix.DefaultBlockSize, "tokens per prefix block; match the backends' cache block size")
+	flag.Float64Var(&f.prefix.LoadFactor, "load-factor", f.prefix.LoadFactor,
+		"prefix policy: how far above average load a backend may go (>= 1); higher favours cache reuse")
+	flag.IntVar(&f.prefix.MinMatchBlocks, "min-match-blocks", f.prefix.MinMatchBlocks, "prefix policy: shortest cache match to follow, in blocks")
+	flag.IntVar(&f.prefix.IndexBlocks, "index-blocks", f.prefix.IndexBlocks, "prefix policy: assumed cache size per backend, in blocks")
+
+	flag.StringVar(&f.apiKeys, "api-keys", "", "require API keys: key=tenant,key=tenant (default: accept all)")
+	flag.Float64Var(&f.rateLimit, "rate-limit", 0, "requests per second allowed per tenant (0 = no limit)")
+	flag.IntVar(&f.rateBurst, "rate-burst", 10, "requests a tenant may send at once before -rate-limit applies")
+	flag.IntVar(&f.maxRunning, "max-running", 0, "most requests at the backends at once; more wait in line (0 = no limit)")
+	flag.IntVar(&f.maxRunningPerBackend, "max-running-per-backend", 0,
+		"like -max-running, but this many per backend in the pool, following it as it changes")
+	flag.IntVar(&f.maxQueue, "max-queue", 256, "with -max-running: most requests waiting; beyond this, 429")
+	flag.DurationVar(&f.healthInterval, "health-interval", time.Second, "time between backend health checks (0 = no health checks or circuit breaker)")
+	flag.IntVar(&f.retries, "retries", 1, "other backends to try when one can't be reached")
+	flag.Parse()
+	return f
+}
+
+// build checks the flags and sets up the gateway's parts: the backends
+// (a fixed list, or DNS lookups that keep it current), the routing
+// policy, admission control, and health tracking. Background work (health
+// checks, DNS lookups) runs until ctx ends.
+func build(ctx context.Context, f flags, log *slog.Logger) (api.Config, error) {
+	switch {
+	case (f.backends == "") == (f.backendsDNS == ""):
+		return api.Config{}, errors.New("give exactly one of -backends or -backends-dns")
+	case f.maxRunning > 0 && f.maxRunningPerBackend > 0:
+		return api.Config{}, errors.New("give at most one of -max-running and -max-running-per-backend")
+	case f.backendsDNS != "" && f.healthInterval <= 0:
+		return api.Config{}, errors.New("-backends-dns needs health checks (-health-interval > 0)")
+	}
+	var (
+		backends []*router.Backend // empty with DNS until the first lookup
+		lookup   discovery.LookupFunc
+		err      error
+	)
+	if f.backendsDNS != "" {
+		lookup, err = discovery.DNS(f.backendsDNS)
+	} else {
+		backends, err = parseBackends(f.backends)
+	}
+	if err != nil {
+		return api.Config{}, fmt.Errorf("invalid backends: %w", err)
+	}
+	rt, err := newRouter(f.policy, f.prefix)
+	if err != nil {
+		return api.Config{}, fmt.Errorf("invalid -policy: %w", err)
+	}
+	tenants, err := admission.ParseTenants(f.apiKeys)
+	if err != nil {
+		return api.Config{}, fmt.Errorf("invalid -api-keys: %w", err)
+	}
+
+	met := metrics.New()
+	addPrefixMetrics(met, rt)
+	cfg := api.Config{
+		Router:      rt,
+		Backends:    backends,
+		BlockSize:   f.blockSize,
+		Logger:      log,
+		Metrics:     met,
+		Tenants:     tenants,
+		MaxAttempts: 1 + max(f.retries, 0),
+	}
+	if f.rateLimit > 0 {
+		cfg.Limiter = admission.NewRateLimiter(f.rateLimit, f.rateBurst)
+	}
+	switch {
+	case f.maxRunning > 0:
+		cfg.Queue = admission.NewQueue(f.maxRunning, f.maxQueue)
+	case f.maxRunningPerBackend > 0:
+		// With DNS there are no backends yet; the first lookup, made at
+		// once, sets the real limit.
+		cfg.Queue = admission.NewQueue(f.maxRunningPerBackend*len(backends), f.maxQueue)
+	}
+
+	if f.healthInterval > 0 {
+		tracker := newTracker(backends, f.healthInterval, rt, met, log)
 		cfg.Health = tracker
 		go tracker.Run(ctx)
 		if lookup != nil {
-			go discovery.Watch(ctx, *dnsInterval, lookup, func(bs []*router.Backend) {
+			go discovery.Watch(ctx, f.dnsInterval, lookup, func(bs []*router.Backend) {
 				tracker.SetBackends(bs)
-				if *perBackend > 0 {
-					cfg.Queue.SetMaxRunning(*perBackend * len(bs))
+				if f.maxRunningPerBackend > 0 {
+					cfg.Queue.SetMaxRunning(f.maxRunningPerBackend * len(bs))
 				}
 			}, log)
 		}
 	}
-	gw := api.New(cfg)
+
+	ids := make([]string, len(backends))
+	for i, b := range backends {
+		ids[i] = b.ID
+	}
+	log.Info("gateway listening", "addr", f.addr, "policy", rt.Name(), "backends", ids, "backends_dns", f.backendsDNS,
+		"api_keys", tenants.Enabled(), "rate_limit", f.rateLimit, "max_running", f.maxRunning,
+		"max_running_per_backend", f.maxRunningPerBackend, "health_interval", f.healthInterval, "retries", cfg.MaxAttempts-1)
+	if f.policy == "prefix" {
+		log.Info("prefix settings", "load_factor", f.prefix.LoadFactor,
+			"min_match_blocks", f.prefix.MinMatchBlocks, "index_blocks", f.prefix.IndexBlocks)
+	}
+	return cfg, nil
+}
+
+// serve runs the HTTP server until ctx ends, then lets running requests
+// finish (up to 10 s) before returning.
+func serve(ctx context.Context, addr string, h http.Handler) error {
 	srv := &http.Server{
-		Addr:    *addr,
-		Handler: gw.Handler(),
+		Addr:    addr,
+		Handler: h,
 		// No WriteTimeout: streamed responses can run for minutes.
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-
-	// Shutdown makes ListenAndServe return at once, so main waits on
-	// `drained` for running requests to finish (or the timeout to pass).
+	// Shutdown makes ListenAndServe return at once, so wait on `drained`
+	// for running requests to finish (or the timeout to pass).
 	drained := make(chan struct{})
 	go func() {
 		defer close(drained)
@@ -149,30 +207,11 @@ func main() {
 		defer cancel()
 		srv.Shutdown(shutdownCtx)
 	}()
-
-	ids := make([]string, len(backends))
-	for i, b := range backends {
-		ids[i] = b.ID
-	}
-	log.Info("gateway listening", "addr", *addr, "policy", rt.Name(), "backends", ids, "backends_dns", *backendsDNS,
-		"api_keys", tenants.Enabled(), "rate_limit", *rateLimit, "max_running", *maxRunning,
-		"max_running_per_backend", *perBackend, "health_interval", *healthInterval, "retries", cfg.MaxAttempts-1)
-	if *policy == "prefix" {
-		log.Info("prefix settings", "load_factor", pcfg.LoadFactor,
-			"min_match_blocks", pcfg.MinMatchBlocks, "index_blocks", pcfg.IndexBlocks)
-	}
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		log.Error("server failed", "err", err)
-		os.Exit(1)
+		return err
 	}
 	<-drained
-
-	// Record how the prefix policy made its choices, for benchmark notes.
-	if p, ok := rt.(*router.PrefixAware); ok {
-		d := p.Decisions()
-		log.Info("prefix decisions", "match", d.Match, "hashed", d.Hashed,
-			"no_blocks", d.NoBlocks, "overruled", d.Overruled)
-	}
+	return nil
 }
 
 // newTracker sets up health tracking, and its metrics, for the pool.
