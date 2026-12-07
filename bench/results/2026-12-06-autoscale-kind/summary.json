@@ -1,0 +1,47 @@
+{
+  "phases": {
+    "low1": {
+      "target_rate": 20.0,
+      "seconds": 89,
+      "requests": 1800,
+      "errors": 0,
+      "refused_429": 0,
+      "ttft_p50_ms": 35.1,
+      "ttft_p99_ms": 275.2,
+      "cache_hit_rate": 0.871,
+      "ready_replicas_min": 2,
+      "ready_replicas_max": 3
+    },
+    "high": {
+      "target_rate": 70.0,
+      "seconds": 152,
+      "requests": 10500,
+      "errors": 0,
+      "refused_429": 0,
+      "ttft_p50_ms": 37.0,
+      "ttft_p99_ms": 282.9,
+      "cache_hit_rate": 0.849,
+      "ready_replicas_min": 3,
+      "ready_replicas_max": 5
+    },
+    "low2": {
+      "target_rate": 20.0,
+      "seconds": 3038,
+      "requests": 3000,
+      "errors": 0,
+      "refused_429": 0,
+      "ttft_p50_ms": 35.7,
+      "ttft_p99_ms": 275.4,
+      "cache_hit_rate": 0.852,
+      "ready_replicas_min": 2,
+      "ready_replicas_max": 5
+    }
+  },
+  "reaction_s": {
+    "high_start_to_scale_up_requested": 9,
+    "high_start_to_peak_ready": 98,
+    "peak_ready_replicas": 5,
+    "low_start_to_back_at_min": 1992,
+    "note": "scaling sampled every 5 s"
+  }
+}

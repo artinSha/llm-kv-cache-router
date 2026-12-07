@@ -240,6 +240,40 @@ throughput of accepted requests, share refused:
   waiting request that best matches that backend's cache, instead of the
   oldest.
 
+## Autoscaling on Kubernetes (kind)
+
+`deploy/kind/up.sh` sets up a local cluster with Prometheus and KEDA;
+`bench/autoscale.sh` runs a Job that sends 20 req/s for 90 s, 70 req/s
+for 150 s, then 20 req/s again, while recording backend replicas every
+5 s. KEDA aims for 12 active requests (waiting or running) per backend.
+See `deploy/README.md` for how the pieces fit.
+
+From `bench/results/2026-12-06-autoscale-kind` (one run; prefix routing,
+queue of 20 slots per backend):
+
+| phase | req/s | requests | errors / 429s | TTFT p50 / p99 (ms) | cache hit rate | ready backends |
+|---|---:|---:|---:|---:|---:|---:|
+| low | 20 | 1800 | 0 / 0 | 35 / 275 | 87% | 2–3 |
+| high | 70 | 10500 | 0 / 0 | 37 / 283 | 85% | 3–5 |
+
+- **Scale-up kept up with demand.** More backends were requested
+  9 s after the high phase began (samples are 5 s apart), 4 were
+  ready in the first 10 s window, and the pool settled at 5 (about 50
+  active requests / 12 per backend). No errors and no 429s; TTFT p99
+  in the high phase (283 ms) is close to the low phase's (275 ms).
+- **Small details.** A burst near the end of the low phase briefly took
+  the pool to 3 (the pod and Mac clocks agree within 0.1 s, so it's not a
+  timing artifact). The gateway sees each new backend one DNS lookup
+  (~5 s) after it's ready, as designed.
+- **This flatters scale-up.** A fake backend pod is ready in a second or
+  two. A vLLM pod has to load a model first, often minutes, and the queue
+  and 429s would have to cover that gap. Worth measuring in milestone 6.
+- **Cache hit rate dipped** (87% to 85%) as new backends started with
+  empty caches.
+- **Scale-down isn't measured yet.** The laptop lid was closed 22 s after
+  the load dropped, and the Mac slept; see the run's `NOTES.md`. It needs
+  a re-run.
+
 ## Known limitations
 
 - **Fake backend.** Until milestone 6, all numbers come from the fake
@@ -259,7 +293,8 @@ throughput of accepted requests, share refused:
 - **Machine sleep.** In idle sleep every process pauses. Three rate points
   ran across a sleep before this was noticed; they were re-run at the same
   commits (originals and notes in each sweep's `slept/` folder). The
-  scripts now keep the Mac awake with `caffeinate`. Two re-runs matched
+  scripts now keep the Mac awake with `caffeinate`, which prevents idle
+  sleep but not sleep from closing the lid. Two re-runs matched
   within 1%; the third (prefix 1.25, long context, 30 req/s, past
   saturation) moved p99 from 5484 to 6056 ms.
 - **Single machine.** Generator, gateway and backends share one machine's
