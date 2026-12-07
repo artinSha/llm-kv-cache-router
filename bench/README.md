@@ -60,7 +60,7 @@ column is the earlier default, kept for comparison.
 
 | req/s | round-robin | least-loaded (requests) | least-loaded (tokens) | prefix (1.0, default) | prefix (1.25) |
 |---:|---:|---:|---:|---:|---:|
-| 40 | 45 / 249, 82% | 45 / 258, 82% | 44 / 239, 82% | 36 / 252, 86% | 32 / 214, 90% |
+| 40 | 45 / 249, 82% | 44 / 258, 82% | 44 / 239, 82% | 36 / 252, 86% | 32 / 214, 90% |
 | 60 | 45 / 250, 82% | 44 / 257, 82% | 44 / 251, 82% | 36 / 242, 86% | 32 / 214, 90% |
 | 80 | 60 / 286, 82% | 55 / 299, 82% | 64 / 357, 82% | 38 / 267, 86% | 36 / 321, 91% |
 | 90 | 192 / 584, 82% | 192 / 632, 82% | 194 / 678, 82% | 115 / 516, 85% | 120 / 511, 91% |
@@ -74,12 +74,12 @@ Throughput (req/s) at the two highest rates: round-robin 87.56, 86.41; least-loa
 | req/s | round-robin | least-loaded (requests) | least-loaded (tokens) | prefix (1.0, default) | prefix (1.25) |
 |---:|---:|---:|---:|---:|---:|
 | 10 | 168 / 973, 78% | 164 / 972, 78% | 157 / 959, 79% | 99 / 926, 85% | 88 / 761, 91% |
-| 15 | 170 / 974, 78% | 160 / 947, 79% | 157 / 968, 80% | 102 / 900, 85% | 87 / 825, 91% |
+| 15 | 169 / 975, 78% | 160 / 947, 79% | 157 / 968, 80% | 102 / 900, 85% | 87 / 825, 91% |
 | 20 | 170 / 984, 78% | 165 / 986, 78% | 171 / 992, 79% | 100 / 960, 85% | 87 / 771, 92% |
 | 25 | 327 / 1490, 78% | 276 / 1477, 79% | 344 / 1659, 79% | 144 / 1092, 85% | 113 / 1261, 92% |
-| 30 | 5441 / 10285, 78% | 5166 / 9890, 79% | 5477 / 10537, 79% | 4169 / 7584, 85% | 2554 / 5484, 93% |
+| 30 | 5441 / 10285, 78% | 5166 / 9890, 79% | 5477 / 10537, 79% | 4169 / 7584, 85% | 2589 / 6056, 93% |
 
-Throughput (req/s) at the two highest rates: round-robin 24.37, 25.41; least-loaded (requests) 24.67, 25.81; least-loaded (tokens) 24.48, 25.59; prefix (1.0, default) 24.59, 26.63; prefix (1.25) 24.61, 27.33.
+Throughput (req/s) at the two highest rates: round-robin 24.37, 25.41; least-loaded (requests) 24.67, 25.81; least-loaded (tokens) 24.48, 25.59; prefix (1.0, default) 24.59, 26.63; prefix (1.25) 24.61, 27.27.
 
 **What the numbers say**
 
@@ -145,7 +145,7 @@ where 1.25 lost. The 1.0 column is the default re-run
 
 | req/s | round-robin | prefix, 1.0 | prefix, 1.25 | prefix, 1.5 |
 |---:|---:|---:|---:|---:|
-| 15 | 170 / 974 / 47, 78% | 102 / 900 / 47, 85% | 87 / 825 / 47, 91% | 85 / 532 / 47, 93% |
+| 15 | 169 / 975 / 46, 78% | 102 / 900 / 47, 85% | 87 / 825 / 47, 91% | 85 / 532 / 47, 93% |
 | 20 | 170 / 984 / 131, 78% | 100 / 960 / 47, 85% | 87 / 771 / 418, 92% | 88 / 784 / 562, 93% |
 | 25 | 327 / 1490 / 1031, 78% | 144 / 1092 / 800, 85% | 113 / 1261 / 1276, 92% | 270 / 1963 / 1830, 93% |
 
@@ -256,5 +256,11 @@ throughput of accepted requests, share refused:
   approximate tokenizer, so the fake backend's block boundaries match the
   gateway's exactly. A real vLLM backend tokenizes differently. Milestone 6
   measures how much that costs.
+- **Machine sleep.** In idle sleep every process pauses. Three rate points
+  ran across a sleep before this was noticed; they were re-run at the same
+  commits (originals and notes in each sweep's `slept/` folder). The
+  scripts now keep the Mac awake with `caffeinate`. Two re-runs matched
+  within 1%; the third (prefix 1.25, long context, 30 req/s, past
+  saturation) moved p99 from 5484 to 6056 ms.
 - **Single machine.** Generator, gateway and backends share one machine's
   CPUs. Check `max_send_lag_ms` before trusting a high-rate run.

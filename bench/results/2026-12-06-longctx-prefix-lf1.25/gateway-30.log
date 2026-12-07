@@ -1,3 +1,3 @@
-time=2026-12-06T15:20:10.285-07:00 level=INFO msg="gateway listening" addr=127.0.0.1:19000 policy=prefix backends="[b0 b1 b2 b3]"
-time=2026-12-06T15:20:10.285-07:00 level=INFO msg="prefix settings" load_factor=1.25 min_match_blocks=4 index_blocks=8192
-time=2026-12-06T15:34:48.021-07:00 level=INFO msg="prefix decisions" match=1787 hashed=440 no_blocks=0 overruled=30
+time=2026-12-06T19:17:39.764-07:00 level=INFO msg="gateway listening" addr=127.0.0.1:19000 policy=prefix backends="[b0 b1 b2 b3]"
+time=2026-12-06T19:17:39.764-07:00 level=INFO msg="prefix settings" load_factor=1.25 min_match_blocks=4 index_blocks=8192
+time=2026-12-06T19:19:00.944-07:00 level=INFO msg="prefix decisions" match=1787 hashed=440 no_blocks=0 overruled=38
