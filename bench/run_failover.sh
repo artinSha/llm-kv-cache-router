@@ -97,7 +97,7 @@ LOADGEN=$!
 # loadgen prints "replaying ..." just before it starts sending; times in
 # its CSV count from then.
 until grep -q replaying "$OUT/loadgen.log" 2>/dev/null; do sleep 0.01; done
-START=$(now)
+LOAD_START=$(now)
 
 sleep "$KILL_AT"
 # Take the time first: python takes ~30 ms to start, so reading it after
@@ -122,9 +122,9 @@ cat > "$OUT/meta.json" <<EOF
   "arrival_seed": $SEED,
   "warmup": $WARMUP,
   "killed_backend": "b$KILL_INDEX",
-  "load_start_unix": $START,
-  "kill_at_s": $(python3 -c "print(round($KILLED - $START, 3))"),
-  "restart_at_s": $( [ "$RESTARTED" = null ] && echo null || python3 -c "print(round($RESTARTED - $START, 3))"),
+  "load_start_unix": $LOAD_START,
+  "kill_at_s": $(python3 -c "print(round($KILLED - $LOAD_START, 3))"),
+  "restart_at_s": $( [ "$RESTARTED" = null ] && echo null || python3 -c "print(round($RESTARTED - $LOAD_START, 3))"),
   "backend_flags": "$BACKEND_FLAGS",
   "trace_flags": "$TRACE_FLAGS",
   "gateway_flags": "$GATEWAY_FLAGS",
