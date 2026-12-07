@@ -1,0 +1,1 @@
+time=2026-12-07T11:55:03.659-07:00 level=INFO msg="gateway listening" addr=127.0.0.1:19000 policy=leastload-requests backends="[b0 b1 b2 b3]" backends_dns="" api_keys=false rate_limit=0 max_running=0 max_running_per_backend=0 health_interval=1s retries=1

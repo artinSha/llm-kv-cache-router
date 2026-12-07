@@ -9,8 +9,8 @@ met the target with no errors, and the lowest rate that missed it. The
 answer lies between the two: nothing is interpolated, so a coarse grid
 gives a wide bracket.
 
-A policy's runs come from several sweep directories (the first sweep and
-a finer one around saturation). Where a rate was run more than once, it
+A policy's runs come from several sweep directories (the first sweep, a
+finer one around saturation, and one extending it to higher rates). Where a rate was run more than once, it
 counts as met only if every run met it, and the repeats are listed so
 the run-to-run noise is visible.
 
@@ -27,7 +27,9 @@ WORKLOADS = [
     ("Default workload", "saturation", [500, 1000]),
     ("Long-context workload", "longctx", [1000, 2000]),
 ]
-SWEEPS = ["2026-12-06-{w}-{p}", "2026-12-07-fine-{w}-{p}"]
+# the first sweep, a finer one near saturation, and one extending it
+# past the old saturation point
+SWEEPS = ["2026-12-06-{w}-{p}", "2026-12-07-fine-{w}-{p}", "2026-12-07-ext-{w}-{p}"]
 
 
 def runs(workload, policy):
@@ -84,7 +86,7 @@ def main():
                     repeats.append(f"{name} at {rate(rt)} req/s: "
                                    + " vs ".join(f"{float(r['ttft_p99_ms']):.0f}" for r in rows) + " ms")
         if repeats:
-            print("\nRates run twice (first sweep vs finer sweep), TTFT p99:\n")
+            print("\nRates run more than once (in the order of SWEEPS), TTFT p99:\n")
             for line in repeats:
                 print("- " + line)
         print()
