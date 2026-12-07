@@ -21,8 +21,8 @@ keep_awake() {
   fi
 }
 
-# check_sleep warns, and writes $OUT/SLEPT.txt, if the Mac slept during
-# the run.
+# check_sleep warns, and writes $OUT/SLEPT.txt, if the Mac slept or was
+# in DarkWake (lid closed, no display) during the run.
 check_sleep() {
   python3 "$ROOT/bench/check_sleep.py" "$OUT" "$RUN_START"
 }

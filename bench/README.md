@@ -331,5 +331,10 @@ Two runs, prefix routing, queue of 20 slots per backend. Run 2
   afterwards, writing `SLEPT.txt` if the Mac slept. Two re-runs matched
   within 1%; the third (prefix 1.25, long context, 30 req/s, past
   saturation) moved p99 from 5484 to 6056 ms.
+  With the lid closed, macOS also wakes briefly for maintenance
+  ("DarkWake": CPU and network, no display), and `caffeinate` can hold
+  it there, so a run can happen entirely in DarkWake with no sleep
+  during it. That happened to a batch of runs on 2026-12-07; the check
+  now flags DarkWake too, and those runs were not used.
 - **Single machine.** Generator, gateway and backends share one machine's
   CPUs. Check `max_send_lag_ms` before trusting a high-rate run.
