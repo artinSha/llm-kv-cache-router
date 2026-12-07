@@ -15,6 +15,7 @@ import csv
 import glob
 import json
 import os
+import re
 import sys
 
 from backend_cache import hit_rate
@@ -37,8 +38,22 @@ COLUMNS = [
     # From the backends' counters, warm-up included (see backend_cache.py);
     # empty when they weren't saved.
     ("backend_cache_hit_rate_with_warmup", lambda s: hit_rate(s["_prefix"] + ".backend-metrics")),
+    # The prefix policy's own estimate, warm-up included, to set against
+    # the column above; empty for other policies and older runs.
+    ("estimated_cache_hit_rate_with_warmup", lambda s: estimated_hit_rate(s["_prefix"])),
     ("max_send_lag_ms", lambda s: round(s["max_send_lag_ms"], 1)),
 ]
+
+
+def estimated_hit_rate(prefix):
+    """estimated_hit_rate from the gateway log's "prefix decisions" line,
+    written at shutdown: <dir>/rate-80 -> <dir>/gateway-80.log."""
+    d, name = os.path.split(prefix)
+    path = os.path.join(d, "gateway-" + name.removeprefix("rate-") + ".log")
+    if not os.path.exists(path):
+        return ""
+    found = re.findall(r"estimated_hit_rate=([0-9.]+)", open(path).read())
+    return float(found[-1]) if found else ""
 
 
 def collect(sweep_dir):
