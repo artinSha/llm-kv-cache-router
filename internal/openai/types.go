@@ -52,6 +52,15 @@ type CompletionRequest struct {
 	StreamOptions *StreamOptions `json:"stream_options,omitempty"`
 }
 
+// OutputLimit returns the requested maximum reply length in tokens, or 0
+// if not set.
+func (r *CompletionRequest) OutputLimit() int {
+	if r.MaxTokens != nil {
+		return *r.MaxTokens
+	}
+	return 0
+}
+
 // StreamOptions controls extra streaming output.
 type StreamOptions struct {
 	// IncludeUsage asks for a last event with token counts.

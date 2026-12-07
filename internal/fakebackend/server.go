@@ -125,14 +125,10 @@ func (s *Server) handleCompletion(w http.ResponseWriter, r *http.Request) {
 		openai.WriteError(w, http.StatusBadRequest, "invalid_request_error", err.Error())
 		return
 	}
-	maxTokens := 0
-	if req.MaxTokens != nil {
-		maxTokens = *req.MaxTokens
-	}
 	s.serve(w, r, request{
 		model:        req.Model,
 		prompt:       req.Prompt,
-		maxTokens:    maxTokens,
+		maxTokens:    req.OutputLimit(),
 		stream:       req.Stream,
 		includeUsage: req.StreamOptions != nil && req.StreamOptions.IncludeUsage,
 	})
