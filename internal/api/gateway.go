@@ -199,8 +199,8 @@ func tooManyRequests(w http.ResponseWriter, wait time.Duration, msg string) {
 // serve picks a backend and forwards the request, trying another backend
 // (up to MaxAttempts in all) if the chosen one can't be reached.
 func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, body []byte, info *router.Request, start time.Time) {
-	var tried []string
-	for attempt := 1; ; attempt++ {
+	var tried []string // backends that couldn't be reached
+	for {
 		candidates := g.candidates(tried)
 		if len(candidates) == 0 {
 			if len(tried) == 0 {
@@ -218,30 +218,11 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, body []byte, inf
 			return
 		}
 
-		g.met.BackendRequests.WithLabelValues(backend.ID).Inc()
-		inFlight := g.met.BackendInFlight.WithLabelValues(backend.ID)
-		inFlight.Inc()
-		obs, _ := g.cfg.Router.(router.Observer)
-		if obs != nil {
-			obs.Started(backend, info)
-		}
-		status, err := g.forward(w, r, body, backend, start)
-		if obs != nil {
-			obs.Finished(backend, info, err)
-		}
-		inFlight.Dec()
+		err = g.attempt(w, r, body, info, backend, start)
 		clientGone := r.Context().Err() != nil
-		failed := !clientGone && (err != nil || status >= 500)
-		if failed {
-			g.met.BackendFailures.WithLabelValues(backend.ID).Inc()
-		}
-		if g.cfg.Health != nil && !clientGone {
-			g.cfg.Health.Report(backend.ID, failed)
-		}
-
 		if errors.Is(err, errNoReply) && !clientGone {
 			tried = append(tried, backend.ID)
-			if attempt < g.cfg.MaxAttempts {
+			if len(tried) < g.cfg.MaxAttempts {
 				g.log.Warn("backend unreachable, trying another", "backend", backend.ID, "err", err)
 				continue
 			}
@@ -260,6 +241,37 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, body []byte, inf
 		}
 		return
 	}
+}
+
+// attempt forwards the request to backend and records how it went: the
+// per-backend metrics, the policy's own bookkeeping (Observer), and, if
+// the client is still there, whether the backend failed (5xx, no reply or
+// a cut-off reply) for the health tracker.
+func (g *Gateway) attempt(w http.ResponseWriter, r *http.Request, body []byte, info *router.Request, backend *router.Backend, start time.Time) error {
+	g.met.BackendRequests.WithLabelValues(backend.ID).Inc()
+	inFlight := g.met.BackendInFlight.WithLabelValues(backend.ID)
+	inFlight.Inc()
+	obs, _ := g.cfg.Router.(router.Observer)
+	if obs != nil {
+		obs.Started(backend, info)
+	}
+	status, err := g.forward(w, r, body, backend, start)
+	if obs != nil {
+		obs.Finished(backend, info, err)
+	}
+	inFlight.Dec()
+
+	// A client that left isn't the backend's fault.
+	if r.Context().Err() == nil {
+		failed := err != nil || status >= 500
+		if failed {
+			g.met.BackendFailures.WithLabelValues(backend.ID).Inc()
+		}
+		if g.cfg.Health != nil {
+			g.cfg.Health.Report(backend.ID, failed)
+		}
+	}
+	return err
 }
 
 // candidates returns the usable backends, leaving out those already tried.
