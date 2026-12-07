@@ -13,6 +13,12 @@
 # Settings can be overridden through environment variables (see below);
 # whatever is used is recorded in <out_dir>/meta.json.
 set -euo pipefail
+# Keep the Mac awake for the whole run: in idle sleep every process and
+# clock pauses, which distorts the measurements (this happened; see
+# bench/README.md). caffeinate is macOS-only; elsewhere this is skipped.
+if command -v caffeinate >/dev/null && [ -z "${KV_AWAKE:-}" ]; then
+  KV_AWAKE=1 exec caffeinate -i "$0" "$@"
+fi
 
 POLICY=${1:?usage: run_sweep.sh <policy> <out_dir> [rate ...]}
 OUT=${2:?usage: run_sweep.sh <policy> <out_dir> [rate ...]}
