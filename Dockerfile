@@ -27,6 +27,9 @@ COPY --from=build /out/fakebackend /fakebackend
 EXPOSE 8000
 ENTRYPOINT ["/fakebackend", "-addr", ":8000"]
 
-FROM gcr.io/distroless/static-debian12:nonroot AS loadgen
+# The debug variant adds a busybox shell, so one container can run
+# tracegen and then loadgen.
+FROM gcr.io/distroless/static-debian12:debug-nonroot AS loadgen
 COPY --from=build /out/loadgen /out/tracegen /
+WORKDIR /home/nonroot
 ENTRYPOINT ["/loadgen"]
