@@ -86,6 +86,10 @@ func (q *Queue) Release() {
 }
 
 func (q *Queue) releaseLocked() {
+	if q.running > q.maxRunning { // the limit was lowered: shrink first
+		q.running--
+		return
+	}
 	if front := q.waiting.Front(); front != nil {
 		// Hand the slot straight to the oldest waiter; running stays the same.
 		w := q.waiting.Remove(front).(*waiter)
@@ -94,6 +98,22 @@ func (q *Queue) releaseLocked() {
 		return
 	}
 	q.running--
+}
+
+// SetMaxRunning changes how many requests may run at once (at least 1),
+// for when backends are added or removed. Raising it lets waiters in at
+// once; lowering it lets running requests finish, admitting no one new
+// until the count is under the new limit.
+func (q *Queue) SetMaxRunning(n int) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.maxRunning = max(n, 1)
+	for q.running < q.maxRunning && q.waiting.Len() > 0 {
+		w := q.waiting.Remove(q.waiting.Front()).(*waiter)
+		w.granted = true
+		close(w.ready)
+		q.running++
+	}
 }
 
 // Running returns how many requests hold a slot.

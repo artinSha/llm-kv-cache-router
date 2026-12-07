@@ -115,3 +115,40 @@ func TestQueueNoLeakUnderChurn(t *testing.T) {
 		t.Fatalf("running=%d waiting=%d after all done, want 0 and 0", q.Running(), q.Waiting())
 	}
 }
+
+func TestQueueSetMaxRunning(t *testing.T) {
+	q := NewQueue(1, 10)
+	ctx := context.Background()
+	q.Acquire(ctx)
+	done := make(chan error, 2)
+	for range 2 {
+		go func() { done <- q.Acquire(ctx) }()
+	}
+	waitFor(t, func() bool { return q.Waiting() == 2 })
+
+	q.SetMaxRunning(3) // room for both waiters now
+	for range 2 {
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if q.Running() != 3 {
+		t.Fatalf("running %d, want 3", q.Running())
+	}
+
+	q.SetMaxRunning(1)
+	go func() { done <- q.Acquire(ctx) }()
+	waitFor(t, func() bool { return q.Waiting() == 1 })
+	q.Release() // 3 -> 2: still over the limit of 1
+	q.Release() // 2 -> 1: at the limit
+	if q.Waiting() != 1 {
+		t.Fatal("waiter admitted while over the lowered limit")
+	}
+	q.Release() // 1 -> slot goes to the waiter
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if q.Running() != 1 || q.Waiting() != 0 {
+		t.Fatalf("running=%d waiting=%d, want 1 and 0", q.Running(), q.Waiting())
+	}
+}
