@@ -17,6 +17,8 @@ import json
 import os
 import sys
 
+from backend_cache import hit_rate
+
 COLUMNS = [
     ("label", lambda s: s["label"]),
     ("target_rate", lambda s: s["target_rate"]),
@@ -32,6 +34,9 @@ COLUMNS = [
     ("e2e_p50_ms", lambda s: round(s["e2e"]["p50_ms"], 1)),
     ("e2e_p99_ms", lambda s: round(s["e2e"]["p99_ms"], 1)),
     ("cache_hit_rate", lambda s: round(s["cache_hit_rate"], 4)),
+    # From the backends' counters, warm-up included (see backend_cache.py);
+    # empty when they weren't saved.
+    ("backend_cache_hit_rate_with_warmup", lambda s: hit_rate(s["_prefix"] + ".backend-metrics")),
     ("max_send_lag_ms", lambda s: round(s["max_send_lag_ms"], 1)),
 ]
 
@@ -40,7 +45,9 @@ def collect(sweep_dir):
     summaries = []
     for path in glob.glob(os.path.join(sweep_dir, "rate-*.summary.json")):
         with open(path) as f:
-            summaries.append(json.load(f))
+            s = json.load(f)
+        s["_prefix"] = path.removesuffix(".summary.json")
+        summaries.append(s)
     summaries.sort(key=lambda s: s["target_rate"])
     if not summaries:
         sys.exit(f"no rate-*.summary.json files in {sweep_dir}")

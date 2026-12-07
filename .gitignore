@@ -23,3 +23,4 @@ coverage.*
 # only the small sample.
 /traces/*.jsonl
 !/traces/sample.jsonl
+__pycache__/
