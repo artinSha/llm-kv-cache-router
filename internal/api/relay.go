@@ -29,7 +29,10 @@ func isEventStream(h http.Header) bool {
 //
 // A backend that crashes shows up as io.ErrUnexpectedEOF, or as a stream
 // that ends in the middle of an event.
-func relaySSE(w http.ResponseWriter, body io.Reader) error {
+//
+// onEvent, if not nil, is called with each event after it's sent (for
+// metrics).
+func relaySSE(w http.ResponseWriter, body io.Reader, onEvent func(event []byte)) error {
 	flusher, _ := w.(http.Flusher)
 	flush := func() {
 		if flusher != nil {
@@ -51,6 +54,9 @@ func relaySSE(w http.ResponseWriter, body io.Reader) error {
 				return werr // client is gone; nobody to tell
 			}
 			flush()
+			if onEvent != nil {
+				onEvent(event.Bytes())
+			}
 			event.Reset()
 			continue
 		}

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/artinSha/llm-kv-cache-router/internal/admission"
+	"github.com/artinSha/llm-kv-cache-router/internal/metrics"
 	"github.com/artinSha/llm-kv-cache-router/internal/openai"
 	"github.com/artinSha/llm-kv-cache-router/internal/prefix"
 	"github.com/artinSha/llm-kv-cache-router/internal/router"
@@ -30,6 +31,7 @@ type Config struct {
 	MaxBodyBytes int64             // largest request accepted (default 16 MiB)
 	Transport    http.RoundTripper // how requests reach backends (default NewTransport())
 	Logger       *slog.Logger
+	Metrics      *metrics.Metrics // served at /metrics (default: a fresh set)
 
 	// Optional protections; a nil field switches that one off.
 	Tenants *admission.Tenants     // API keys; nil accepts every request
@@ -56,6 +58,7 @@ type Gateway struct {
 	cfg    Config
 	client *http.Client
 	log    *slog.Logger
+	met    *metrics.Metrics
 }
 
 // New returns a Gateway, filling in defaults for unset Config fields.
@@ -76,12 +79,20 @@ func New(cfg Config) *Gateway {
 		cfg.Tenants, _ = admission.ParseTenants("")
 	}
 	cfg.MaxAttempts = max(cfg.MaxAttempts, 1)
+	if cfg.Metrics == nil {
+		cfg.Metrics = metrics.New()
+	}
+	if q := cfg.Queue; q != nil {
+		cfg.Metrics.GaugeFunc("gateway_queue_waiting", "Requests waiting for a slot.", func() float64 { return float64(q.Waiting()) })
+		cfg.Metrics.GaugeFunc("gateway_queue_running", "Requests holding a slot.", func() float64 { return float64(q.Running()) })
+	}
 	return &Gateway{
 		cfg: cfg,
 		// No overall timeout: a streamed reply can take minutes. A request
 		// ends when its client disconnects.
 		client: &http.Client{Transport: cfg.Transport},
 		log:    cfg.Logger,
+		met:    cfg.Metrics,
 	}
 }
 
@@ -96,6 +107,9 @@ func NewTransport() *http.Transport {
 	return t
 }
 
+// Metrics returns the gateway's metrics, so callers can add their own.
+func (g *Gateway) Metrics() *metrics.Metrics { return g.met }
+
 // Handler returns the gateway's HTTP routes.
 func (g *Gateway) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -104,6 +118,7 @@ func (g *Gateway) Handler() http.Handler {
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		w.Write([]byte("ok\n"))
 	})
+	mux.Handle("GET /metrics", g.met.Handler())
 	return mux
 }
 
@@ -115,14 +130,24 @@ type parseFunc func(body []byte, blockSize int) (*router.Request, error)
 // Checks run cheapest first: API key (401), tenant rate limit (429), the
 // body (400), then a place in the queue (429 if the line is full).
 func (g *Gateway) proxy(parse parseFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+	return func(rw http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		w := &statusWriter{ResponseWriter: rw}
+		// Deferred so it's recorded even when the handler aborts.
+		defer func() {
+			g.met.Requests.WithLabelValues(r.URL.Path, w.code()).Inc()
+			g.met.Duration.WithLabelValues(r.URL.Path).Observe(time.Since(start).Seconds())
+		}()
+
 		tenant, ok := g.cfg.Tenants.Identify(r)
 		if !ok {
+			g.met.Rejected.WithLabelValues("unauthorized").Inc()
 			openai.WriteError(w, http.StatusUnauthorized, "invalid_request_error", "missing or unknown API key")
 			return
 		}
 		if g.cfg.Limiter != nil {
 			if ok, wait := g.cfg.Limiter.Allow(tenant); !ok {
+				g.met.Rejected.WithLabelValues("rate_limited").Inc()
 				tooManyRequests(w, wait, "rate limit exceeded")
 				return
 			}
@@ -146,9 +171,12 @@ func (g *Gateway) proxy(parse parseFunc) http.HandlerFunc {
 			return
 		}
 
+		g.met.Active.Inc()
+		defer g.met.Active.Dec()
 		if g.cfg.Queue != nil {
 			if err := g.cfg.Queue.Acquire(r.Context()); err != nil {
 				if errors.Is(err, admission.ErrQueueFull) {
+					g.met.Rejected.WithLabelValues("queue_full").Inc()
 					tooManyRequests(w, time.Second, "gateway busy, try again later")
 				}
 				return // otherwise the client left while waiting
@@ -156,7 +184,7 @@ func (g *Gateway) proxy(parse parseFunc) http.HandlerFunc {
 			defer g.cfg.Queue.Release()
 		}
 
-		g.serve(w, r, body, info)
+		g.serve(w, r, body, info, start)
 	}
 }
 
@@ -170,12 +198,13 @@ func tooManyRequests(w http.ResponseWriter, wait time.Duration, msg string) {
 
 // serve picks a backend and forwards the request, trying another backend
 // (up to MaxAttempts in all) if the chosen one can't be reached.
-func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, body []byte, info *router.Request) {
+func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, body []byte, info *router.Request, start time.Time) {
 	var tried []string
 	for attempt := 1; ; attempt++ {
 		candidates := g.candidates(tried)
 		if len(candidates) == 0 {
 			if len(tried) == 0 {
+				g.met.Rejected.WithLabelValues("no_backends").Inc()
 				w.Header().Set("Retry-After", "1")
 				openai.WriteError(w, http.StatusServiceUnavailable, "server_error", "no backends available")
 			} else {
@@ -189,17 +218,25 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, body []byte, inf
 			return
 		}
 
+		g.met.BackendRequests.WithLabelValues(backend.ID).Inc()
+		inFlight := g.met.BackendInFlight.WithLabelValues(backend.ID)
+		inFlight.Inc()
 		obs, _ := g.cfg.Router.(router.Observer)
 		if obs != nil {
 			obs.Started(backend, info)
 		}
-		status, err := g.forward(w, r, body, backend)
+		status, err := g.forward(w, r, body, backend, start)
 		if obs != nil {
 			obs.Finished(backend, info, err)
 		}
+		inFlight.Dec()
 		clientGone := r.Context().Err() != nil
+		failed := !clientGone && (err != nil || status >= 500)
+		if failed {
+			g.met.BackendFailures.WithLabelValues(backend.ID).Inc()
+		}
 		if g.cfg.Health != nil && !clientGone {
-			g.cfg.Health.Report(backend.ID, err != nil || status >= 500)
+			g.cfg.Health.Report(backend.ID, failed)
 		}
 
 		if errors.Is(err, errNoReply) && !clientGone {
@@ -253,7 +290,7 @@ var errNoReply = errors.New("no reply from backend")
 // the backend's status code, and an error if the request didn't complete,
 // including when the client disconnected (context.Canceled). On errNoReply
 // nothing has been written to w.
-func (g *Gateway) forward(w http.ResponseWriter, r *http.Request, body []byte, backend *router.Backend) (int, error) {
+func (g *Gateway) forward(w http.ResponseWriter, r *http.Request, body []byte, backend *router.Backend, start time.Time) (int, error) {
 	// Tie the backend request to the client's: if the client disconnects,
 	// the backend stops working on it too.
 	up, err := http.NewRequestWithContext(r.Context(), http.MethodPost,
@@ -277,7 +314,8 @@ func (g *Gateway) forward(w http.ResponseWriter, r *http.Request, body []byte, b
 	w.Header().Set(BackendHeader, backend.ID)
 	w.WriteHeader(resp.StatusCode)
 	if isEventStream(resp.Header) {
-		return resp.StatusCode, relaySSE(w, resp.Body)
+		timer := &streamTimer{m: g.met, start: start}
+		return resp.StatusCode, relaySSE(w, resp.Body, timer.event)
 	}
 	return resp.StatusCode, relayBody(w, resp.Body)
 }
