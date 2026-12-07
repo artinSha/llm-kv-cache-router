@@ -49,18 +49,22 @@ import (
 	"github.com/artinSha/llm-kv-cache-router/internal/trace"
 )
 
+// config is a calibration run's settings, from the flags.
 type config struct {
-	backend, model   string
-	sizes            []int // prompt sizes for the prefill experiment, in estimated tokens
-	repeats          int   // requests per size
-	concurrency      []int // request counts for the decode experiment
-	decodeTokens     int   // reply length in the decode experiment
-	ignoreEOS        bool
-	seed             uint64
-	timeout          time.Duration
-	progress         io.Writer
-	decodePromptSize int
+	backend, model string
+	sizes          []int // prompt sizes for the prefill experiment, in estimated tokens
+	repeats        int   // requests per size
+	concurrency    []int // request counts for the decode experiment
+	decodeTokens   int   // reply length in the decode experiment
+	ignoreEOS      bool
+	seed           uint64
+	timeout        time.Duration
+	progress       io.Writer // where to report what's being measured
 }
+
+// decodePromptSize is the prompt size in the decode experiment: short, so
+// prefill hardly delays the output being measured.
+const decodePromptSize = 100
 
 // sample is one measured request (one CSV row).
 type sample struct {
@@ -75,7 +79,7 @@ type sample struct {
 }
 
 func main() {
-	cfg := config{progress: os.Stderr, decodePromptSize: 100}
+	cfg := config{progress: os.Stderr}
 	out := flag.String("out", "", "output directory")
 	flag.StringVar(&cfg.backend, "backend", "", "server URL")
 	flag.StringVar(&cfg.model, "model", "fake-model", "model name to request")
@@ -146,7 +150,7 @@ func measure(cfg config) []sample {
 		for range 2 {
 			recs, sizes := make([]trace.Record, k), make([]int, k)
 			for i := range recs {
-				recs[i], sizes[i] = cfg.request(rng, cfg.decodePromptSize, cfg.decodeTokens)
+				recs[i], sizes[i] = cfg.request(rng, decodePromptSize, cfg.decodeTokens)
 			}
 			res := make([]sample, k)
 			var wg sync.WaitGroup

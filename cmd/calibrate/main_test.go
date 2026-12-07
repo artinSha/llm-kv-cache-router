@@ -40,7 +40,7 @@ func TestRecoversFakeBackendCosts(t *testing.T) {
 
 	cfg := config{backend: srv.URL, model: "fake-model", sizes: []int{500, 1000, 2000, 4000}, repeats: 2,
 		concurrency: []int{1, 4}, decodeTokens: 50, ignoreEOS: true, seed: 1, timeout: time.Minute,
-		progress: io.Discard, decodePromptSize: 100}
+		progress: io.Discard}
 	s := summarize(measure(cfg), cfg)
 	t.Logf("%+v", s)
 
