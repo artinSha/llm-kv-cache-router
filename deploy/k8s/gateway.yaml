@@ -1,0 +1,49 @@
+# One gateway replica. The prefix policy's view of backend caches lives in
+# the gateway's memory, so several replicas would each see only part of
+# the traffic and route worse; sharing that state is future work.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+  namespace: kv-router
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: gateway }
+  template:
+    metadata:
+      labels: { app: gateway }
+      annotations:
+        # The Prometheus install in deploy/k8s scrapes pods with these.
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: /metrics
+    spec:
+      containers:
+        - name: gateway
+          image: kv-router/gateway:dev
+          imagePullPolicy: IfNotPresent
+          args:
+            - -addr=:8000
+            - -policy=prefix
+            - -backends-dns=fakebackend.kv-router.svc.cluster.local:8000
+            - -dns-interval=5s
+            # 25% above each backend's 16 slots (see bench/README.md).
+            - -max-running-per-backend=20
+            - -max-queue=256
+          ports: [{ name: http, containerPort: 8000 }]
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 2
+          resources:
+            requests: { cpu: 200m, memory: 64Mi }
+            limits: { memory: 512Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway
+  namespace: kv-router
+spec:
+  selector: { app: gateway }
+  ports: [{ name: http, port: 8000, targetPort: http }]

@@ -1,0 +1,53 @@
+# The backend pool: fake inference servers (swap the image and args for
+# vLLM to run real models). KEDA changes the replica count; see keda.yaml.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fakebackend
+  namespace: kv-router
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: fakebackend }
+  template:
+    metadata:
+      labels: { app: fakebackend }
+    spec:
+      # Removing a backend ("draining"), step by step:
+      #  1. The pod is marked terminating and drops out of the headless
+      #     Service's DNS answer.
+      #  2. preStop waits 8 s while it keeps serving, so the gateway's next
+      #     DNS lookup (every 5 s) stops sending it new requests.
+      #  3. Then SIGTERM: the server lets running requests finish before
+      #     exiting. Anything that still reaches it after that is refused,
+      #     and the gateway retries it on another backend.
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: fakebackend
+          image: kv-router/fakebackend:dev
+          imagePullPolicy: IfNotPresent
+          args: ["-prefill-per-token", "100us", "-decode-per-token", "10ms",
+                 "-max-concurrency", "16", "-cache-blocks", "8192"]
+          ports: [{ name: http, containerPort: 8000 }]
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 2
+          lifecycle:
+            preStop:
+              sleep: { seconds: 8 }
+          resources:
+            requests: { cpu: 100m, memory: 64Mi }
+            limits: { memory: 256Mi }
+---
+# Headless (clusterIP: None): the name resolves to every ready pod's
+# address instead of one virtual IP. That's how the gateway finds and
+# addresses each backend itself, which cache-aware routing needs.
+apiVersion: v1
+kind: Service
+metadata:
+  name: fakebackend
+  namespace: kv-router
+spec:
+  clusterIP: None
+  selector: { app: fakebackend }
+  ports: [{ name: http, port: 8000, targetPort: http }]
