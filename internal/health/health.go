@@ -47,27 +47,30 @@ type Config struct {
 }
 
 func (c *Config) setDefaults() {
-	def := func(d *time.Duration, v time.Duration) {
-		if *d <= 0 {
-			*d = v
-		}
+	orDefault(&c.Interval, time.Second)
+	orDefault(&c.Timeout, 500*time.Millisecond)
+	orDefault(&c.Cooldown, 5*time.Second)
+	orDefault(&c.FailAfter, 2)
+	orDefault(&c.RecoverAfter, 2)
+	orDefault(&c.BreakAfter, 3)
+	if c.OnDown == nil {
+		c.OnDown = func(string) {}
 	}
-	defInt := func(n *int, v int) {
-		if *n <= 0 {
-			*n = v
-		}
+	if c.OnRemove == nil {
+		c.OnRemove = func(string) {}
 	}
-	def(&c.Interval, time.Second)
-	def(&c.Timeout, 500*time.Millisecond)
-	def(&c.Cooldown, 5*time.Second)
-	defInt(&c.FailAfter, 2)
-	defInt(&c.RecoverAfter, 2)
-	defInt(&c.BreakAfter, 3)
 	if c.Client == nil {
 		c.Client = &http.Client{}
 	}
 	if c.Logger == nil {
 		c.Logger = slog.Default()
+	}
+}
+
+// orDefault sets *v to def if it's zero or negative.
+func orDefault[T int | time.Duration](v *T, def T) {
+	if *v <= 0 {
+		*v = def
 	}
 }
 
@@ -82,11 +85,16 @@ type Tracker struct {
 }
 
 type backendState struct {
-	down       bool // marked down by health checks
-	checkFails int  // failed health checks in a row
-	checkOKs   int  // passed health checks in a row
-	reqFails   int  // failed requests in a row
-	openUntil  time.Time
+	down       bool      // marked down by health checks
+	checkFails int       // failed health checks in a row
+	checkOKs   int       // passed health checks in a row
+	reqFails   int       // failed requests in a row
+	openUntil  time.Time // breaker open (backend out) until then
+}
+
+// usable reports whether the backend may take requests at time now.
+func (s *backendState) usable(now time.Time) bool {
+	return !s.down && !now.Before(s.openUntil)
 }
 
 // New returns a tracker for backends. All start as up, so the gateway can
@@ -130,12 +138,8 @@ func (t *Tracker) SetBackends(backends []*router.Backend) {
 	t.mu.Unlock()
 
 	for _, id := range removed {
-		if t.cfg.OnDown != nil {
-			t.cfg.OnDown(id)
-		}
-		if t.cfg.OnRemove != nil {
-			t.cfg.OnRemove(id)
-		}
+		t.cfg.OnDown(id)
+		t.cfg.OnRemove(id)
 	}
 }
 
@@ -146,7 +150,7 @@ func (t *Tracker) States() map[string]bool {
 	now := t.now()
 	out := make(map[string]bool, len(t.state))
 	for id, s := range t.state {
-		out[id] = !s.down && !now.Before(s.openUntil)
+		out[id] = s.usable(now)
 	}
 	return out
 }
@@ -166,8 +170,7 @@ func (t *Tracker) Available() []*router.Backend {
 	now := t.now()
 	out := make([]*router.Backend, 0, len(t.backends))
 	for _, b := range t.backends {
-		s := t.state[b.ID]
-		if !s.down && !now.Before(s.openUntil) {
+		if t.state[b.ID].usable(now) {
 			out = append(out, b)
 		}
 	}
@@ -272,7 +275,7 @@ func (t *Tracker) recordCheck(id string, ok bool) {
 		}
 	}
 	t.mu.Unlock()
-	if wentDown && t.cfg.OnDown != nil {
+	if wentDown {
 		t.cfg.OnDown(id)
 	}
 }
