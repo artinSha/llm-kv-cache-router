@@ -44,6 +44,9 @@ type Result struct {
 	PromptTokens int
 	CachedTokens int
 	OutputTokens int
+	// CachedReported is whether the server sent cached_tokens at all
+	// (vLLM may not), as opposed to sending 0.
+	CachedReported bool
 
 	// Err is empty on success.
 	Err string
@@ -56,6 +59,13 @@ func newResult(rec trace.Record, scheduled time.Duration) Result {
 
 // OK reports whether the request completed successfully.
 func (r *Result) OK() bool { return r.Err == "" }
+
+// Send sends one request now and measures it, for tools that check a
+// server one request at a time (cmd/preflight).
+func Send(ctx context.Context, client *http.Client, baseURL string, rec trace.Record) Result {
+	now := time.Now()
+	return sendOne(ctx, client, baseURL, rec, now, now)
+}
 
 // sendOne sends rec to baseURL and measures it. scheduled is when it was
 // supposed to be sent.
@@ -175,5 +185,6 @@ func applyUsage(res *Result, u *openai.Usage) {
 	res.OutputTokens = u.CompletionTokens
 	if u.PromptTokensDetails != nil {
 		res.CachedTokens = u.PromptTokensDetails.CachedTokens
+		res.CachedReported = true
 	}
 }
