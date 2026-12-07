@@ -37,6 +37,7 @@ TRACE_FLAGS=${TRACE_FLAGS:-"-seed 1 -sessions 200 -concurrent-sessions 32"}
 GATEWAY_FLAGS=${GATEWAY_FLAGS:-""}
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+START=$(date +%s)  # for the sleep check at the end
 BIN="$ROOT/bin"
 GATEWAY_PORT=19000
 FIRST_BACKEND_PORT=19001
@@ -135,3 +136,4 @@ cat > "$OUT/meta.json" <<EOF
 EOF
 rm -f "$TRACE"
 python3 "$ROOT/bench/failover.py" "$OUT"
+python3 "$ROOT/bench/check_sleep.py" "$OUT" "$START"

@@ -37,6 +37,7 @@ TRACE_FLAGS=${TRACE_FLAGS:-"-seed 1 -sessions 200 -concurrent-sessions 32"}
 GATEWAY_FLAGS=${GATEWAY_FLAGS:-""}
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+START=$(date +%s)  # for the sleep check at the end
 BIN="$ROOT/bin"
 GATEWAY_PORT=19000
 FIRST_BACKEND_PORT=19001
@@ -116,3 +117,4 @@ done
 # The trace is reproducible from trace_flags; don't keep the large copy.
 rm -f "$TRACE"
 python3 "$ROOT/bench/collect.py" "$OUT"
+python3 "$ROOT/bench/check_sleep.py" "$OUT" "$START"

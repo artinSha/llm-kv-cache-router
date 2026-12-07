@@ -21,6 +21,7 @@ if command -v caffeinate >/dev/null && [ -z "${KV_AWAKE:-}" ]; then
 fi
 OUT=${1:?usage: autoscale.sh <out_dir>}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+START=$(date +%s)  # for the sleep check at the end
 NS=kv-router
 mkdir -p "$OUT"
 k() { kubectl -n "$NS" "$@"; }
@@ -67,3 +68,4 @@ cat > "$OUT/meta.json" <<JSON
 }
 JSON
 python3 "$ROOT/bench/autoscale.py" "$OUT"
+python3 "$ROOT/bench/check_sleep.py" "$OUT" "$START"
