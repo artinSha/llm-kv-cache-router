@@ -1,0 +1,11 @@
+# Keep the build context small and free of local or generated files.
+.git
+bin/
+bench/results/
+traces/*.jsonl
+CLAUDE.md
+.claude/
+.env
+.env.*
+*.test
+*.out
