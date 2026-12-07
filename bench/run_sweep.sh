@@ -21,12 +21,8 @@
 # Settings can be overridden through environment variables (see below);
 # whatever is used is recorded in <out_dir>/meta.json.
 set -euo pipefail
-# Keep the Mac awake for the whole run: in idle sleep every process and
-# clock pauses, which distorts the measurements (this happened; see
-# bench/README.md). caffeinate is macOS-only; elsewhere this is skipped.
-if command -v caffeinate >/dev/null && [ -z "${KV_AWAKE:-}" ]; then
-  KV_AWAKE=1 exec caffeinate -i "$0" "$@"
-fi
+. "$(dirname "$0")/lib.sh"
+keep_awake "$@"
 
 POLICY=${1:?usage: run_sweep.sh <policy> <out_dir> [rate ...]}
 OUT=${2:?usage: run_sweep.sh <policy> <out_dir> [rate ...]}
@@ -49,21 +45,9 @@ TRACE_FLAGS=${TRACE_FLAGS:-"-seed 1 -sessions 200 -concurrent-sessions 32"}
 # Extra gateway flags, e.g. "-load-factor 1.5" for the prefix policy.
 GATEWAY_FLAGS=${GATEWAY_FLAGS:-""}
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
-START=$(date +%s)  # for the sleep check at the end
-BIN="$ROOT/bin"
-GATEWAY_PORT=19000
-FIRST_BACKEND_PORT=19001
-
-mkdir -p "$BIN" "$OUT"
-for cmd in fakebackend gateway loadgen tracegen; do
-  go build -o "$BIN/$cmd" "$ROOT/cmd/$cmd"
-done
-
-# The trace is regenerated from flags (deterministic) rather than stored.
-TRACE="$OUT/trace.jsonl"
-# shellcheck disable=SC2086
-"$BIN/tracegen" $TRACE_FLAGS -o "$TRACE"
+mkdir -p "$OUT"
+build_tools fakebackend gateway loadgen tracegen
+generate_trace
 
 # Record everything needed to reproduce this sweep.
 cat > "$OUT/meta.json" <<EOF
@@ -77,29 +61,9 @@ cat > "$OUT/meta.json" <<EOF
   "backends": "${BACKENDS:-fake backends started by this script}",
   "trace_flags": "$TRACE_FLAGS",
   "gateway_flags": "$GATEWAY_FLAGS",
-  "git_commit": "$(git -C "$ROOT" rev-parse HEAD)$(git -C "$ROOT" diff HEAD --quiet || echo "-dirty")",
-  "date": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
-  "machine": "$(uname -sm), $(sysctl -n hw.ncpu 2>/dev/null || nproc) CPUs",
-  "go": "$(go version | awk '{print $3}')"
+$(meta_common)
 }
 EOF
-
-PIDS=()
-cleanup() {
-  for pid in "${PIDS[@]:-}"; do kill "$pid" 2>/dev/null || true; done
-  wait 2>/dev/null || true
-  PIDS=()
-}
-trap cleanup EXIT
-
-wait_healthy() {
-  for _ in $(seq 200); do
-    curl -sf "$1/health" >/dev/null && return 0
-    sleep 0.05
-  done
-  echo "timed out waiting for $1" >&2
-  return 1
-}
 
 # save_metrics <dir> <suffix>: each backend's prefix-cache counters.
 save_metrics() {
@@ -124,17 +88,11 @@ for rate in "${RATES[@]}"; do
     done
   else
     for i in $(seq 0 $((NUM_BACKENDS - 1))); do
-      port=$((FIRST_BACKEND_PORT + i))
-      # shellcheck disable=SC2086
-      "$BIN/fakebackend" -addr "127.0.0.1:$port" -seed "$((SEED + i))" $BACKEND_FLAGS 2>/dev/null &
-      PIDS+=($!)
-      backends+=("b$i=http://127.0.0.1:$port")
+      start_fake_backend "$i"
+      backends+=("b$i=$(backend_url "$i")")
     done
   fi
-  # shellcheck disable=SC2086
-  "$BIN/gateway" -addr "127.0.0.1:$GATEWAY_PORT" -policy "$POLICY" $GATEWAY_FLAGS \
-    -backends "$(IFS=,; echo "${backends[*]}")" 2>"$OUT/gateway-$rate.log" &
-  PIDS+=($!)
+  start_gateway "$OUT/gateway-$rate.log" "${backends[@]}"
 
   for b in "${backends[@]}"; do
     wait_healthy "${b#*=}"
@@ -153,4 +111,4 @@ done
 # The trace is reproducible from trace_flags; don't keep the large copy.
 rm -f "$TRACE"
 python3 "$ROOT/bench/collect.py" "$OUT"
-python3 "$ROOT/bench/check_sleep.py" "$OUT" "$START"
+check_sleep

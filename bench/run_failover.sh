@@ -15,12 +15,8 @@
 #   GATEWAY_FLAGS="-health-interval 0 -retries 0"   (handling off)
 #   GATEWAY_FLAGS=""                                 (defaults: on)
 set -euo pipefail
-# Keep the Mac awake for the whole run: in idle sleep every process and
-# clock pauses, which distorts the measurements (this happened; see
-# bench/README.md). caffeinate is macOS-only; elsewhere this is skipped.
-if command -v caffeinate >/dev/null && [ -z "${KV_AWAKE:-}" ]; then
-  KV_AWAKE=1 exec caffeinate -i "$0" "$@"
-fi
+. "$(dirname "$0")/lib.sh"
+keep_awake "$@"
 
 POLICY=${1:?usage: run_failover.sh <policy> <out_dir> <rate>}
 OUT=${2:?usage: run_failover.sh <policy> <out_dir> <rate>}
@@ -36,57 +32,21 @@ BACKEND_FLAGS=${BACKEND_FLAGS:-"-prefill-per-token 100us -decode-per-token 10ms 
 TRACE_FLAGS=${TRACE_FLAGS:-"-seed 1 -sessions 200 -concurrent-sessions 32"}
 GATEWAY_FLAGS=${GATEWAY_FLAGS:-""}
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
-START=$(date +%s)  # for the sleep check at the end
-BIN="$ROOT/bin"
-GATEWAY_PORT=19000
-FIRST_BACKEND_PORT=19001
 now() { python3 -c 'import time; print(f"{time.time():.3f}")'; }
 
-mkdir -p "$BIN" "$OUT"
-for cmd in fakebackend gateway loadgen tracegen; do
-  go build -o "$BIN/$cmd" "$ROOT/cmd/$cmd"
-done
-TRACE="$OUT/trace.jsonl"
-# shellcheck disable=SC2086
-"$BIN/tracegen" $TRACE_FLAGS -o "$TRACE"
-
-PIDS=()
-cleanup() {
-  for pid in "${PIDS[@]:-}"; do kill "$pid" 2>/dev/null || true; done
-  wait 2>/dev/null || true
-}
-trap cleanup EXIT
-
-wait_healthy() {
-  for _ in $(seq 100); do
-    curl -sf "$1/health" >/dev/null && return 0
-    sleep 0.05
-  done
-  echo "timed out waiting for $1" >&2
-  return 1
-}
-
-start_backend() { # index -> starts it and sets BACKEND_PID
-  local port=$((FIRST_BACKEND_PORT + $1))
-  # shellcheck disable=SC2086
-  "$BIN/fakebackend" -addr "127.0.0.1:$port" -seed "$((SEED + $1))" $BACKEND_FLAGS 2>/dev/null &
-  BACKEND_PID=$!
-  PIDS+=("$BACKEND_PID")
-}
+mkdir -p "$OUT"
+build_tools fakebackend gateway loadgen tracegen
+generate_trace
 
 backends=()
 for i in $(seq 0 $((NUM_BACKENDS - 1))); do
-  start_backend "$i"
+  start_fake_backend "$i"
   [ "$i" -eq "$KILL_INDEX" ] && VICTIM_PID=$BACKEND_PID
-  backends+=("b$i=http://127.0.0.1:$((FIRST_BACKEND_PORT + i))")
+  backends+=("b$i=$(backend_url "$i")")
 done
-# shellcheck disable=SC2086
-"$BIN/gateway" -addr "127.0.0.1:$GATEWAY_PORT" -policy "$POLICY" $GATEWAY_FLAGS \
-  -backends "$(IFS=,; echo "${backends[*]}")" 2>"$OUT/gateway.log" &
-PIDS+=($!)
+start_gateway "$OUT/gateway.log" "${backends[@]}"
 for i in $(seq 0 $((NUM_BACKENDS - 1))); do
-  wait_healthy "http://127.0.0.1:$((FIRST_BACKEND_PORT + i))"
+  wait_healthy "$(backend_url "$i")"
 done
 wait_healthy "http://127.0.0.1:$GATEWAY_PORT"
 
@@ -108,7 +68,7 @@ echo "killed b$KILL_INDEX" >&2
 RESTARTED=null
 if [ -n "$RESTART_AFTER" ]; then
   sleep "$RESTART_AFTER"
-  start_backend "$KILL_INDEX"
+  start_fake_backend "$KILL_INDEX"
   RESTARTED=$(now)
   echo "restarted b$KILL_INDEX" >&2
 fi
@@ -128,12 +88,9 @@ cat > "$OUT/meta.json" <<EOF
   "backend_flags": "$BACKEND_FLAGS",
   "trace_flags": "$TRACE_FLAGS",
   "gateway_flags": "$GATEWAY_FLAGS",
-  "git_commit": "$(git -C "$ROOT" rev-parse HEAD)$(git -C "$ROOT" diff HEAD --quiet || echo "-dirty")",
-  "date": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
-  "machine": "$(uname -sm), $(sysctl -n hw.ncpu 2>/dev/null || nproc) CPUs",
-  "go": "$(go version | awk '{print $3}')"
+$(meta_common)
 }
 EOF
 rm -f "$TRACE"
 python3 "$ROOT/bench/failover.py" "$OUT"
-python3 "$ROOT/bench/check_sleep.py" "$OUT" "$START"
+check_sleep

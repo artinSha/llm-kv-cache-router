@@ -13,15 +13,9 @@
 #   meta.json
 # then runs bench/autoscale.py to summarize.
 set -euo pipefail
-# Keep the Mac awake for the whole run: in idle sleep every process and
-# clock pauses, which distorts the measurements (this happened; see
-# bench/README.md). caffeinate is macOS-only; elsewhere this is skipped.
-if command -v caffeinate >/dev/null && [ -z "${KV_AWAKE:-}" ]; then
-  KV_AWAKE=1 exec caffeinate -i "$0" "$@"
-fi
+. "$(dirname "$0")/lib.sh"
+keep_awake "$@"
 OUT=${1:?usage: autoscale.sh <out_dir>}
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
-START=$(date +%s)  # for the sleep check at the end
 NS=kv-router
 mkdir -p "$OUT"
 k() { kubectl -n "$NS" "$@"; }
@@ -68,4 +62,4 @@ cat > "$OUT/meta.json" <<JSON
 }
 JSON
 python3 "$ROOT/bench/autoscale.py" "$OUT"
-python3 "$ROOT/bench/check_sleep.py" "$OUT" "$START"
+check_sleep
