@@ -63,7 +63,7 @@ type Server struct {
 	slots   chan struct{} // holds one entry per running request, up to MaxConcurrency
 	nextID  atomic.Uint64
 	faults  *faultState
-	stats   stats
+	counts  counters
 }
 
 // New returns a server with the given config.
@@ -82,7 +82,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/chat/completions", s.handleChat)
 	mux.HandleFunc("POST /v1/completions", s.handleCompletion)
 	mux.HandleFunc("GET /health", s.handleHealth)
-	mux.HandleFunc("GET /stats", s.handleStats)
 	mux.HandleFunc("GET /metrics", s.handleMetrics)
 	mux.HandleFunc("POST /reset_prefix_cache", s.handleResetCache)
 	mux.HandleFunc("GET /admin/faults", s.handleFaults)
@@ -168,21 +167,16 @@ var errInjected = errors.New("injected failure")
 // start waits for a free slot, checks the cache and works out when each
 // output token will be ready. The caller must call job.release when done.
 func (s *Server) start(ctx context.Context, req request) (*job, error) {
-	s.stats.requests.Add(1)
 	if s.faults.shouldFail() {
-		s.stats.injectedErrors.Add(1)
 		return nil, errInjected
 	}
 
 	tokens := tokenize.Tokenize(req.prompt)
 	hashes := prefix.BlockHashes(tokens, s.cfg.BlockSize)
 
-	s.stats.waiting.Add(1)
 	select {
 	case s.slots <- struct{}{}:
-		s.stats.waiting.Add(-1)
 	case <-ctx.Done():
-		s.stats.waiting.Add(-1)
 		return nil, ctx.Err()
 	}
 
@@ -190,8 +184,8 @@ func (s *Server) start(ctx context.Context, req request) (*job, error) {
 	cached := s.cache.Match(hashes) * s.cfg.BlockSize
 	s.cache.Add(hashes)
 	s.cacheMu.Unlock()
-	s.stats.promptTokens.Add(int64(len(tokens)))
-	s.stats.cachedTokens.Add(int64(cached))
+	s.counts.promptTokens.Add(int64(len(tokens)))
+	s.counts.cachedTokens.Add(int64(cached))
 
 	slow := s.faults.get().SlowFactor
 	prefill := time.Duration(float64(len(tokens)-cached) * float64(s.cfg.PrefillPerToken) * slow)
