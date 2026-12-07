@@ -29,6 +29,10 @@ Each sweep directory contains:
 Traces aren't stored. `tracegen` is deterministic, so `trace_flags` in
 `meta.json` regenerates the exact trace.
 
+The figures in `bench/plots/` are drawn from these raw results by
+`python3 bench/plot.py` (standard library only). Regenerate them rather
+than editing them.
+
 ## Method
 
 - **Open-loop arrivals.** Send times are drawn from a Poisson process
@@ -80,6 +84,8 @@ Throughput (req/s) at the two highest rates: round-robin 87.56, 86.41; least-loa
 | 30 | 5441 / 10285, 78% | 5166 / 9890, 79% | 5477 / 10537, 79% | 4169 / 7584, 85% | 2589 / 6056, 93% |
 
 Throughput (req/s) at the two highest rates: round-robin 24.37, 25.41; least-loaded (requests) 24.67, 25.81; least-loaded (tokens) 24.48, 25.59; prefix (1.0, default) 24.59, 26.63; prefix (1.25) 24.61, 27.27.
+
+![TTFT p50, TTFT p99 and cache hit rate against offered load for each policy, both workloads](plots/latency.svg)
 
 **What the numbers say**
 
@@ -189,6 +195,8 @@ after the kill, one run each. Generated from each `failover.json`;
 | prefix | on | 8 | 0 | 244 / 254 | circuit breaker opened +0.00 s, backend down +1.80 s |
 | prefix | on, b1 restarted at +10 s | 7 | 0 | 256 / 246 | circuit breaker opened +0.00 s, backend down +1.78 s, backend up +11.78 s |
 
+![Share of requests failing each second, before and after b1 is killed, for each policy with failure handling on and off](plots/failover.svg)
+
 - **With failure handling on, no request sent after the kill failed.**
   The only failures were the 7–8 streams already running on b1: once a
   reply has started it can't be moved, so those end with an error event.
@@ -260,6 +268,8 @@ Two runs, prefix routing, queue of 20 slots per backend. Run 2
 | 2: low again | 20 | 3000 | 0 / 0 | 36 / 293 | 85% | 2–5 |
 | 1: low | 20 | 1800 | 0 / 0 | 35 / 275 | 87% | 2–3 |
 | 1: high | 70 | 10500 | 0 / 0 | 37 / 283 | 85% | 3–5 |
+
+![Backends requested and ready, requests in the gateway, and TTFT p99 over the autoscaling run](plots/autoscale.svg)
 
 - **Scale-up was quick, and no request failed.** More backends were
   requested 4 s (run 2) and 9 s (run 1) after the load rose. The

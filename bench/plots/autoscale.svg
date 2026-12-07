@@ -1,0 +1,466 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 932 780" width="932" height="780" role="img" aria-labelledby="t d">
+<title id="t">Autoscaling on queue depth (kind, prefix routing)</title><desc id="d">20 req/s, then 70 req/s (shaded), then 20 req/s; KEDA targets 12 active requests per backend; the gateway finds backends by DNS every 5 s; one run</desc>
+<style>
+svg{--surface:#ffffff;--ink:#191919;--ink2:#666666;--grid:#e7e7e7;--axis:#c2c2c2;--band:#f2f2f2;--s0:#257de0;--s1:#f47230;--s2:#00b894;--s3:#f2a600;--s4:#ee7fac}
+@media (prefers-color-scheme: dark){svg{--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--band:#262626;--s0:#338ced;--s1:#e76624;--s2:#00a888;--s3:#d28e05;--s4:#e24d8b}}
+text{font-family:system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;fill:var(--ink2);font-size:12px}
+.bg{fill:var(--surface)}
+.h1{fill:var(--ink);font-size:16px;font-weight:600}
+.title{fill:var(--ink);font-size:13px;font-weight:600}
+.legend{fill:var(--ink)}
+.note{font-size:11px}
+.grid{stroke:var(--grid);stroke-width:1}
+.axis{stroke:var(--axis);stroke-width:1}
+.vline{stroke:var(--ink2);stroke-width:1;stroke-dasharray:3 3}
+.band{fill:var(--band)}
+.line{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.mark{stroke:var(--surface);stroke-width:2}
+.hit{fill:transparent;stroke:none}
+.line.s0{stroke:var(--s0)} .mark.s0{fill:var(--s0)}
+.line.s1{stroke:var(--s1)} .mark.s1{fill:var(--s1)}
+.line.s2{stroke:var(--s2)} .mark.s2{fill:var(--s2)}
+.line.s3{stroke:var(--s3)} .mark.s3{fill:var(--s3)}
+.line.s4{stroke:var(--s4)} .mark.s4{fill:var(--s4)}
+</style>
+<rect class="bg" width="932" height="780" rx="6"/>
+<text class="h1" x="16" y="28">Autoscaling on queue depth (kind, prefix routing)</text>
+<text x="16" y="48">20 req/s, then 70 req/s (shaded), then 20 req/s; KEDA targets 12 active requests per backend; the gateway finds backends by DNS every 5 s; one run</text>
+<path class="line s0" d="M16.0,70.0h24"/>
+<text class="legend" x="46.0" y="74.0">requested (HPA desired)</text>
+<path class="line s1" d="M218.6,70.0h24" stroke-dasharray="7 4"/>
+<text class="legend" x="248.6" y="74.0">ready</text>
+<path class="line s2" d="M300.2,70.0h24" stroke-dasharray="2 3"/>
+<text class="legend" x="330.2" y="74.0">active (running + waiting)</text>
+<path class="line s3" d="M522.9,70.0h24" stroke-dasharray="9 3 2 3"/>
+<text class="legend" x="552.9" y="74.0">waiting in the queue</text>
+<path class="line s4" d="M705.3,70.0h24"/>
+<text class="legend" x="735.3" y="74.0">TTFT p99</text>
+<text class="title" x="20" y="104">backends (sampled every 5 s)</text>
+<rect class="band" x="217.6" y="128" width="242.4" height="128"/>
+<text class="note" x="338.8" y="123" text-anchor="middle">70 req/s</text>
+<line class="grid" x1="74" x2="712" y1="256.0" y2="256.0"/>
+<text class="tick" x="68" y="260.0" text-anchor="end">0</text>
+<line class="grid" x1="74" x2="712" y1="230.4" y2="230.4"/>
+<text class="tick" x="68" y="234.4" text-anchor="end">1</text>
+<line class="grid" x1="74" x2="712" y1="204.8" y2="204.8"/>
+<text class="tick" x="68" y="208.8" text-anchor="end">2</text>
+<line class="grid" x1="74" x2="712" y1="179.2" y2="179.2"/>
+<text class="tick" x="68" y="183.2" text-anchor="end">3</text>
+<line class="grid" x1="74" x2="712" y1="153.6" y2="153.6"/>
+<text class="tick" x="68" y="157.6" text-anchor="end">4</text>
+<line class="grid" x1="74" x2="712" y1="128.0" y2="128.0"/>
+<text class="tick" x="68" y="132.0" text-anchor="end">5</text>
+<text class="tick" x="74.0" y="272" text-anchor="middle">0</text>
+<text class="tick" x="233.5" y="272" text-anchor="middle">100</text>
+<text class="tick" x="393.0" y="272" text-anchor="middle">200</text>
+<text class="tick" x="552.5" y="272" text-anchor="middle">300</text>
+<text class="tick" x="712.0" y="272" text-anchor="middle">400</text>
+<line class="axis" x1="74" x2="712" y1="256" y2="256"/>
+<text class="tick" x="393.0" y="290" text-anchor="middle">seconds into the run</text>
+<clipPath id="clip0"><rect x="74" y="122" width="638" height="134"/></clipPath>
+<path class="line s0" d="M74.0,204.8H82.0V204.8H90.0V204.8H97.9V204.8H107.5V204.8H115.5V204.8H123.4V204.8H131.4V204.8H141.0V204.8H149.0V204.8H156.9V204.8H164.9V204.8H174.5V204.8H182.5V204.8H190.4V204.8H198.4V204.8H208.0V204.8H216.0V204.8H223.9V128.0H231.9V128.0H241.5V128.0H249.5V128.0H257.4V128.0H265.4V128.0H275.0V128.0H282.9V128.0H290.9V128.0H298.9V128.0H306.9V128.0H316.4V128.0H324.4V128.0H332.4V128.0H340.4V128.0H349.9V128.0H357.9V128.0H365.9V128.0H373.9V128.0H383.4V128.0H391.4V128.0H399.4V128.0H407.4V128.0H415.3V128.0H424.9V128.0H432.9V128.0H440.8V128.0H448.8V128.0H458.4V128.0H466.4V128.0H474.3V128.0H482.3V128.0H491.9V128.0H499.9V128.0H507.8V128.0H515.8V153.6H523.8V153.6H533.4V153.6H541.3V179.2H549.3V179.2H557.3V179.2H566.9V204.8H574.8V204.8H582.8V204.8H590.8V204.8H600.4V204.8H608.3V204.8H616.3V204.8H624.3V204.8H633.8V204.8H641.8V204.8H649.8V204.8H657.8V204.8H667.3V204.8H675.3V204.8H683.3V204.8H691.3V204.8" clip-path="url(#clip0)"/>
+<path class="line s1" d="M74.0,204.8H82.0V204.8H90.0V204.8H97.9V204.8H107.5V204.8H115.5V204.8H123.4V204.8H131.4V204.8H141.0V204.8H149.0V204.8H156.9V204.8H164.9V204.8H174.5V204.8H182.5V204.8H190.4V204.8H198.4V204.8H208.0V204.8H216.0V204.8H223.9V128.0H231.9V128.0H241.5V128.0H249.5V128.0H257.4V128.0H265.4V128.0H275.0V128.0H282.9V128.0H290.9V128.0H298.9V128.0H306.9V128.0H316.4V128.0H324.4V128.0H332.4V128.0H340.4V128.0H349.9V128.0H357.9V128.0H365.9V128.0H373.9V128.0H383.4V128.0H391.4V128.0H399.4V128.0H407.4V128.0H415.3V128.0H424.9V128.0H432.9V128.0H440.8V128.0H448.8V128.0H458.4V128.0H466.4V128.0H474.3V128.0H482.3V128.0H491.9V128.0H499.9V128.0H507.8V128.0H515.8V153.6H523.8V153.6H533.4V153.6H541.3V179.2H549.3V179.2H557.3V179.2H566.9V204.8H574.8V204.8H582.8V204.8H590.8V204.8H600.4V204.8H608.3V204.8H616.3V204.8H624.3V204.8H633.8V204.8H641.8V204.8H649.8V204.8H657.8V204.8H667.3V204.8H675.3V204.8H683.3V204.8H691.3V204.8" stroke-dasharray="7 4" clip-path="url(#clip0)"/>
+<g class="hit s0">
+<circle cx="74.0" cy="204.8" r="5"><title>requested (HPA desired): 0, 2</title></circle>
+<circle cx="82.0" cy="204.8" r="5"><title>requested (HPA desired): 5, 2</title></circle>
+<circle cx="90.0" cy="204.8" r="5"><title>requested (HPA desired): 10, 2</title></circle>
+<circle cx="97.9" cy="204.8" r="5"><title>requested (HPA desired): 15, 2</title></circle>
+<circle cx="107.5" cy="204.8" r="5"><title>requested (HPA desired): 21, 2</title></circle>
+<circle cx="115.5" cy="204.8" r="5"><title>requested (HPA desired): 26, 2</title></circle>
+<circle cx="123.4" cy="204.8" r="5"><title>requested (HPA desired): 31, 2</title></circle>
+<circle cx="131.4" cy="204.8" r="5"><title>requested (HPA desired): 36, 2</title></circle>
+<circle cx="141.0" cy="204.8" r="5"><title>requested (HPA desired): 42, 2</title></circle>
+<circle cx="149.0" cy="204.8" r="5"><title>requested (HPA desired): 47, 2</title></circle>
+<circle cx="156.9" cy="204.8" r="5"><title>requested (HPA desired): 52, 2</title></circle>
+<circle cx="164.9" cy="204.8" r="5"><title>requested (HPA desired): 57, 2</title></circle>
+<circle cx="174.5" cy="204.8" r="5"><title>requested (HPA desired): 63, 2</title></circle>
+<circle cx="182.5" cy="204.8" r="5"><title>requested (HPA desired): 68, 2</title></circle>
+<circle cx="190.4" cy="204.8" r="5"><title>requested (HPA desired): 73, 2</title></circle>
+<circle cx="198.4" cy="204.8" r="5"><title>requested (HPA desired): 78, 2</title></circle>
+<circle cx="208.0" cy="204.8" r="5"><title>requested (HPA desired): 84, 2</title></circle>
+<circle cx="216.0" cy="204.8" r="5"><title>requested (HPA desired): 89, 2</title></circle>
+<circle cx="223.9" cy="128.0" r="5"><title>requested (HPA desired): 94, 5</title></circle>
+<circle cx="231.9" cy="128.0" r="5"><title>requested (HPA desired): 99, 5</title></circle>
+<circle cx="241.5" cy="128.0" r="5"><title>requested (HPA desired): 105, 5</title></circle>
+<circle cx="249.5" cy="128.0" r="5"><title>requested (HPA desired): 110, 5</title></circle>
+<circle cx="257.4" cy="128.0" r="5"><title>requested (HPA desired): 115, 5</title></circle>
+<circle cx="265.4" cy="128.0" r="5"><title>requested (HPA desired): 120, 5</title></circle>
+<circle cx="275.0" cy="128.0" r="5"><title>requested (HPA desired): 126, 5</title></circle>
+<circle cx="282.9" cy="128.0" r="5"><title>requested (HPA desired): 131, 5</title></circle>
+<circle cx="290.9" cy="128.0" r="5"><title>requested (HPA desired): 136, 5</title></circle>
+<circle cx="298.9" cy="128.0" r="5"><title>requested (HPA desired): 141, 5</title></circle>
+<circle cx="306.9" cy="128.0" r="5"><title>requested (HPA desired): 146, 5</title></circle>
+<circle cx="316.4" cy="128.0" r="5"><title>requested (HPA desired): 152, 5</title></circle>
+<circle cx="324.4" cy="128.0" r="5"><title>requested (HPA desired): 157, 5</title></circle>
+<circle cx="332.4" cy="128.0" r="5"><title>requested (HPA desired): 162, 5</title></circle>
+<circle cx="340.4" cy="128.0" r="5"><title>requested (HPA desired): 167, 5</title></circle>
+<circle cx="349.9" cy="128.0" r="5"><title>requested (HPA desired): 173, 5</title></circle>
+<circle cx="357.9" cy="128.0" r="5"><title>requested (HPA desired): 178, 5</title></circle>
+<circle cx="365.9" cy="128.0" r="5"><title>requested (HPA desired): 183, 5</title></circle>
+<circle cx="373.9" cy="128.0" r="5"><title>requested (HPA desired): 188, 5</title></circle>
+<circle cx="383.4" cy="128.0" r="5"><title>requested (HPA desired): 194, 5</title></circle>
+<circle cx="391.4" cy="128.0" r="5"><title>requested (HPA desired): 199, 5</title></circle>
+<circle cx="399.4" cy="128.0" r="5"><title>requested (HPA desired): 204, 5</title></circle>
+<circle cx="407.4" cy="128.0" r="5"><title>requested (HPA desired): 209, 5</title></circle>
+<circle cx="415.3" cy="128.0" r="5"><title>requested (HPA desired): 214, 5</title></circle>
+<circle cx="424.9" cy="128.0" r="5"><title>requested (HPA desired): 220, 5</title></circle>
+<circle cx="432.9" cy="128.0" r="5"><title>requested (HPA desired): 225, 5</title></circle>
+<circle cx="440.8" cy="128.0" r="5"><title>requested (HPA desired): 230, 5</title></circle>
+<circle cx="448.8" cy="128.0" r="5"><title>requested (HPA desired): 235, 5</title></circle>
+<circle cx="458.4" cy="128.0" r="5"><title>requested (HPA desired): 241, 5</title></circle>
+<circle cx="466.4" cy="128.0" r="5"><title>requested (HPA desired): 246, 5</title></circle>
+<circle cx="474.3" cy="128.0" r="5"><title>requested (HPA desired): 251, 5</title></circle>
+<circle cx="482.3" cy="128.0" r="5"><title>requested (HPA desired): 256, 5</title></circle>
+<circle cx="491.9" cy="128.0" r="5"><title>requested (HPA desired): 262, 5</title></circle>
+<circle cx="499.9" cy="128.0" r="5"><title>requested (HPA desired): 267, 5</title></circle>
+<circle cx="507.8" cy="128.0" r="5"><title>requested (HPA desired): 272, 5</title></circle>
+<circle cx="515.8" cy="153.6" r="5"><title>requested (HPA desired): 277, 4</title></circle>
+<circle cx="523.8" cy="153.6" r="5"><title>requested (HPA desired): 282, 4</title></circle>
+<circle cx="533.4" cy="153.6" r="5"><title>requested (HPA desired): 288, 4</title></circle>
+<circle cx="541.3" cy="179.2" r="5"><title>requested (HPA desired): 293, 3</title></circle>
+<circle cx="549.3" cy="179.2" r="5"><title>requested (HPA desired): 298, 3</title></circle>
+<circle cx="557.3" cy="179.2" r="5"><title>requested (HPA desired): 303, 3</title></circle>
+<circle cx="566.9" cy="204.8" r="5"><title>requested (HPA desired): 309, 2</title></circle>
+<circle cx="574.8" cy="204.8" r="5"><title>requested (HPA desired): 314, 2</title></circle>
+<circle cx="582.8" cy="204.8" r="5"><title>requested (HPA desired): 319, 2</title></circle>
+<circle cx="590.8" cy="204.8" r="5"><title>requested (HPA desired): 324, 2</title></circle>
+<circle cx="600.4" cy="204.8" r="5"><title>requested (HPA desired): 330, 2</title></circle>
+<circle cx="608.3" cy="204.8" r="5"><title>requested (HPA desired): 335, 2</title></circle>
+<circle cx="616.3" cy="204.8" r="5"><title>requested (HPA desired): 340, 2</title></circle>
+<circle cx="624.3" cy="204.8" r="5"><title>requested (HPA desired): 345, 2</title></circle>
+<circle cx="633.8" cy="204.8" r="5"><title>requested (HPA desired): 351, 2</title></circle>
+<circle cx="641.8" cy="204.8" r="5"><title>requested (HPA desired): 356, 2</title></circle>
+<circle cx="649.8" cy="204.8" r="5"><title>requested (HPA desired): 361, 2</title></circle>
+<circle cx="657.8" cy="204.8" r="5"><title>requested (HPA desired): 366, 2</title></circle>
+<circle cx="667.3" cy="204.8" r="5"><title>requested (HPA desired): 372, 2</title></circle>
+<circle cx="675.3" cy="204.8" r="5"><title>requested (HPA desired): 377, 2</title></circle>
+<circle cx="683.3" cy="204.8" r="5"><title>requested (HPA desired): 382, 2</title></circle>
+<circle cx="691.3" cy="204.8" r="5"><title>requested (HPA desired): 387, 2</title></circle>
+</g>
+<g class="hit s1">
+<circle cx="74.0" cy="204.8" r="5"><title>ready: 0, 2</title></circle>
+<circle cx="82.0" cy="204.8" r="5"><title>ready: 5, 2</title></circle>
+<circle cx="90.0" cy="204.8" r="5"><title>ready: 10, 2</title></circle>
+<circle cx="97.9" cy="204.8" r="5"><title>ready: 15, 2</title></circle>
+<circle cx="107.5" cy="204.8" r="5"><title>ready: 21, 2</title></circle>
+<circle cx="115.5" cy="204.8" r="5"><title>ready: 26, 2</title></circle>
+<circle cx="123.4" cy="204.8" r="5"><title>ready: 31, 2</title></circle>
+<circle cx="131.4" cy="204.8" r="5"><title>ready: 36, 2</title></circle>
+<circle cx="141.0" cy="204.8" r="5"><title>ready: 42, 2</title></circle>
+<circle cx="149.0" cy="204.8" r="5"><title>ready: 47, 2</title></circle>
+<circle cx="156.9" cy="204.8" r="5"><title>ready: 52, 2</title></circle>
+<circle cx="164.9" cy="204.8" r="5"><title>ready: 57, 2</title></circle>
+<circle cx="174.5" cy="204.8" r="5"><title>ready: 63, 2</title></circle>
+<circle cx="182.5" cy="204.8" r="5"><title>ready: 68, 2</title></circle>
+<circle cx="190.4" cy="204.8" r="5"><title>ready: 73, 2</title></circle>
+<circle cx="198.4" cy="204.8" r="5"><title>ready: 78, 2</title></circle>
+<circle cx="208.0" cy="204.8" r="5"><title>ready: 84, 2</title></circle>
+<circle cx="216.0" cy="204.8" r="5"><title>ready: 89, 2</title></circle>
+<circle cx="223.9" cy="128.0" r="5"><title>ready: 94, 5</title></circle>
+<circle cx="231.9" cy="128.0" r="5"><title>ready: 99, 5</title></circle>
+<circle cx="241.5" cy="128.0" r="5"><title>ready: 105, 5</title></circle>
+<circle cx="249.5" cy="128.0" r="5"><title>ready: 110, 5</title></circle>
+<circle cx="257.4" cy="128.0" r="5"><title>ready: 115, 5</title></circle>
+<circle cx="265.4" cy="128.0" r="5"><title>ready: 120, 5</title></circle>
+<circle cx="275.0" cy="128.0" r="5"><title>ready: 126, 5</title></circle>
+<circle cx="282.9" cy="128.0" r="5"><title>ready: 131, 5</title></circle>
+<circle cx="290.9" cy="128.0" r="5"><title>ready: 136, 5</title></circle>
+<circle cx="298.9" cy="128.0" r="5"><title>ready: 141, 5</title></circle>
+<circle cx="306.9" cy="128.0" r="5"><title>ready: 146, 5</title></circle>
+<circle cx="316.4" cy="128.0" r="5"><title>ready: 152, 5</title></circle>
+<circle cx="324.4" cy="128.0" r="5"><title>ready: 157, 5</title></circle>
+<circle cx="332.4" cy="128.0" r="5"><title>ready: 162, 5</title></circle>
+<circle cx="340.4" cy="128.0" r="5"><title>ready: 167, 5</title></circle>
+<circle cx="349.9" cy="128.0" r="5"><title>ready: 173, 5</title></circle>
+<circle cx="357.9" cy="128.0" r="5"><title>ready: 178, 5</title></circle>
+<circle cx="365.9" cy="128.0" r="5"><title>ready: 183, 5</title></circle>
+<circle cx="373.9" cy="128.0" r="5"><title>ready: 188, 5</title></circle>
+<circle cx="383.4" cy="128.0" r="5"><title>ready: 194, 5</title></circle>
+<circle cx="391.4" cy="128.0" r="5"><title>ready: 199, 5</title></circle>
+<circle cx="399.4" cy="128.0" r="5"><title>ready: 204, 5</title></circle>
+<circle cx="407.4" cy="128.0" r="5"><title>ready: 209, 5</title></circle>
+<circle cx="415.3" cy="128.0" r="5"><title>ready: 214, 5</title></circle>
+<circle cx="424.9" cy="128.0" r="5"><title>ready: 220, 5</title></circle>
+<circle cx="432.9" cy="128.0" r="5"><title>ready: 225, 5</title></circle>
+<circle cx="440.8" cy="128.0" r="5"><title>ready: 230, 5</title></circle>
+<circle cx="448.8" cy="128.0" r="5"><title>ready: 235, 5</title></circle>
+<circle cx="458.4" cy="128.0" r="5"><title>ready: 241, 5</title></circle>
+<circle cx="466.4" cy="128.0" r="5"><title>ready: 246, 5</title></circle>
+<circle cx="474.3" cy="128.0" r="5"><title>ready: 251, 5</title></circle>
+<circle cx="482.3" cy="128.0" r="5"><title>ready: 256, 5</title></circle>
+<circle cx="491.9" cy="128.0" r="5"><title>ready: 262, 5</title></circle>
+<circle cx="499.9" cy="128.0" r="5"><title>ready: 267, 5</title></circle>
+<circle cx="507.8" cy="128.0" r="5"><title>ready: 272, 5</title></circle>
+<circle cx="515.8" cy="153.6" r="5"><title>ready: 277, 4</title></circle>
+<circle cx="523.8" cy="153.6" r="5"><title>ready: 282, 4</title></circle>
+<circle cx="533.4" cy="153.6" r="5"><title>ready: 288, 4</title></circle>
+<circle cx="541.3" cy="179.2" r="5"><title>ready: 293, 3</title></circle>
+<circle cx="549.3" cy="179.2" r="5"><title>ready: 298, 3</title></circle>
+<circle cx="557.3" cy="179.2" r="5"><title>ready: 303, 3</title></circle>
+<circle cx="566.9" cy="204.8" r="5"><title>ready: 309, 2</title></circle>
+<circle cx="574.8" cy="204.8" r="5"><title>ready: 314, 2</title></circle>
+<circle cx="582.8" cy="204.8" r="5"><title>ready: 319, 2</title></circle>
+<circle cx="590.8" cy="204.8" r="5"><title>ready: 324, 2</title></circle>
+<circle cx="600.4" cy="204.8" r="5"><title>ready: 330, 2</title></circle>
+<circle cx="608.3" cy="204.8" r="5"><title>ready: 335, 2</title></circle>
+<circle cx="616.3" cy="204.8" r="5"><title>ready: 340, 2</title></circle>
+<circle cx="624.3" cy="204.8" r="5"><title>ready: 345, 2</title></circle>
+<circle cx="633.8" cy="204.8" r="5"><title>ready: 351, 2</title></circle>
+<circle cx="641.8" cy="204.8" r="5"><title>ready: 356, 2</title></circle>
+<circle cx="649.8" cy="204.8" r="5"><title>ready: 361, 2</title></circle>
+<circle cx="657.8" cy="204.8" r="5"><title>ready: 366, 2</title></circle>
+<circle cx="667.3" cy="204.8" r="5"><title>ready: 372, 2</title></circle>
+<circle cx="675.3" cy="204.8" r="5"><title>ready: 377, 2</title></circle>
+<circle cx="683.3" cy="204.8" r="5"><title>ready: 382, 2</title></circle>
+<circle cx="691.3" cy="204.8" r="5"><title>ready: 387, 2</title></circle>
+</g>
+<text class="legend" x="722" y="208.8">ready</text>
+<text class="legend" x="722" y="223.8">requested (HPA desired)</text>
+<text class="title" x="20" y="330">requests in the gateway (sampled every 5 s)</text>
+<rect class="band" x="217.6" y="354" width="242.4" height="128"/>
+<text class="note" x="338.8" y="349" text-anchor="middle">70 req/s</text>
+<line class="grid" x1="74" x2="712" y1="482.0" y2="482.0"/>
+<text class="tick" x="68" y="486.0" text-anchor="end">0</text>
+<line class="grid" x1="74" x2="712" y1="450.0" y2="450.0"/>
+<text class="tick" x="68" y="454.0" text-anchor="end">20</text>
+<line class="grid" x1="74" x2="712" y1="418.0" y2="418.0"/>
+<text class="tick" x="68" y="422.0" text-anchor="end">40</text>
+<line class="grid" x1="74" x2="712" y1="386.0" y2="386.0"/>
+<text class="tick" x="68" y="390.0" text-anchor="end">60</text>
+<line class="grid" x1="74" x2="712" y1="354.0" y2="354.0"/>
+<text class="tick" x="68" y="358.0" text-anchor="end">80</text>
+<text class="tick" x="74.0" y="498" text-anchor="middle">0</text>
+<text class="tick" x="233.5" y="498" text-anchor="middle">100</text>
+<text class="tick" x="393.0" y="498" text-anchor="middle">200</text>
+<text class="tick" x="552.5" y="498" text-anchor="middle">300</text>
+<text class="tick" x="712.0" y="498" text-anchor="middle">400</text>
+<line class="axis" x1="74" x2="712" y1="482" y2="482"/>
+<text class="tick" x="393.0" y="516" text-anchor="middle">seconds into the run</text>
+<clipPath id="clip1"><rect x="74" y="348" width="638" height="134"/></clipPath>
+<path class="line s2" d="M74.0,482.0H82.0V461.2H90.0V461.2H97.9V467.6H107.5V464.4H115.5V464.4H123.4V464.4H131.4V462.8H141.0V456.4H149.0V456.4H156.9V458.0H164.9V464.4H174.5V459.6H182.5V464.4H190.4V459.6H198.4V469.2H208.0V464.4H216.0V467.6H223.9V355.6H231.9V416.4H241.5V408.4H249.5V405.2H257.4V424.4H265.4V424.4H275.0V434.0H282.9V411.6H290.9V403.6H298.9V411.6H306.9V397.2H316.4V422.8H324.4V411.6H332.4V414.8H340.4V394.0H349.9V422.8H357.9V411.6H365.9V398.8H373.9V418.0H383.4V406.8H391.4V378.0H399.4V411.6H407.4V402.0H415.3V390.8H424.9V403.6H432.9V405.2H440.8V406.8H448.8V397.2H458.4V413.2H466.4V456.4H474.3V474.0H482.3V458.0H491.9V454.8H499.9V466.0H507.8V466.0H515.8V470.8H523.8V458.0H533.4V467.6H541.3V453.2H549.3V458.0H557.3V454.8H566.9V459.6H574.8V458.0H582.8V459.6H590.8V462.8H600.4V464.4H608.3V467.6H616.3V456.4H624.3V456.4H633.8V456.4H641.8V462.8H649.8V446.8H657.8V454.8H667.3V456.4H675.3V458.0H683.3V461.2H691.3V453.2" stroke-dasharray="2 3" clip-path="url(#clip1)"/>
+<path class="line s3" d="M74.0,482.0H82.0V482.0H90.0V482.0H97.9V482.0H107.5V482.0H115.5V482.0H123.4V482.0H131.4V482.0H141.0V482.0H149.0V482.0H156.9V482.0H164.9V482.0H174.5V482.0H182.5V482.0H190.4V482.0H198.4V482.0H208.0V482.0H216.0V482.0H223.9V414.8H231.9V482.0H241.5V482.0H249.5V482.0H257.4V482.0H265.4V482.0H275.0V482.0H282.9V482.0H290.9V482.0H298.9V482.0H306.9V482.0H316.4V482.0H324.4V482.0H332.4V482.0H340.4V482.0H349.9V482.0H357.9V482.0H365.9V482.0H373.9V482.0H383.4V482.0H391.4V482.0H399.4V482.0H407.4V482.0H415.3V482.0H424.9V482.0H432.9V482.0H440.8V482.0H448.8V482.0H458.4V482.0H466.4V482.0H474.3V482.0H482.3V482.0H491.9V482.0H499.9V482.0H507.8V482.0H515.8V482.0H523.8V482.0H533.4V482.0H541.3V482.0H549.3V482.0H557.3V482.0H566.9V482.0H574.8V482.0H582.8V482.0H590.8V482.0H600.4V482.0H608.3V482.0H616.3V482.0H624.3V482.0H633.8V482.0H641.8V482.0H649.8V482.0H657.8V482.0H667.3V482.0H675.3V482.0H683.3V482.0H691.3V482.0" stroke-dasharray="9 3 2 3" clip-path="url(#clip1)"/>
+<g class="hit s2">
+<circle cx="74.0" cy="482.0" r="5"><title>active (running + waiting): 0, 0</title></circle>
+<circle cx="82.0" cy="461.2" r="5"><title>active (running + waiting): 5, 13</title></circle>
+<circle cx="90.0" cy="461.2" r="5"><title>active (running + waiting): 10, 13</title></circle>
+<circle cx="97.9" cy="467.6" r="5"><title>active (running + waiting): 15, 9</title></circle>
+<circle cx="107.5" cy="464.4" r="5"><title>active (running + waiting): 21, 11</title></circle>
+<circle cx="115.5" cy="464.4" r="5"><title>active (running + waiting): 26, 11</title></circle>
+<circle cx="123.4" cy="464.4" r="5"><title>active (running + waiting): 31, 11</title></circle>
+<circle cx="131.4" cy="462.8" r="5"><title>active (running + waiting): 36, 12</title></circle>
+<circle cx="141.0" cy="456.4" r="5"><title>active (running + waiting): 42, 16</title></circle>
+<circle cx="149.0" cy="456.4" r="5"><title>active (running + waiting): 47, 16</title></circle>
+<circle cx="156.9" cy="458.0" r="5"><title>active (running + waiting): 52, 15</title></circle>
+<circle cx="164.9" cy="464.4" r="5"><title>active (running + waiting): 57, 11</title></circle>
+<circle cx="174.5" cy="459.6" r="5"><title>active (running + waiting): 63, 14</title></circle>
+<circle cx="182.5" cy="464.4" r="5"><title>active (running + waiting): 68, 11</title></circle>
+<circle cx="190.4" cy="459.6" r="5"><title>active (running + waiting): 73, 14</title></circle>
+<circle cx="198.4" cy="469.2" r="5"><title>active (running + waiting): 78, 8</title></circle>
+<circle cx="208.0" cy="464.4" r="5"><title>active (running + waiting): 84, 11</title></circle>
+<circle cx="216.0" cy="467.6" r="5"><title>active (running + waiting): 89, 9</title></circle>
+<circle cx="223.9" cy="355.6" r="5"><title>active (running + waiting): 94, 79</title></circle>
+<circle cx="231.9" cy="416.4" r="5"><title>active (running + waiting): 99, 41</title></circle>
+<circle cx="241.5" cy="408.4" r="5"><title>active (running + waiting): 105, 46</title></circle>
+<circle cx="249.5" cy="405.2" r="5"><title>active (running + waiting): 110, 48</title></circle>
+<circle cx="257.4" cy="424.4" r="5"><title>active (running + waiting): 115, 36</title></circle>
+<circle cx="265.4" cy="424.4" r="5"><title>active (running + waiting): 120, 36</title></circle>
+<circle cx="275.0" cy="434.0" r="5"><title>active (running + waiting): 126, 30</title></circle>
+<circle cx="282.9" cy="411.6" r="5"><title>active (running + waiting): 131, 44</title></circle>
+<circle cx="290.9" cy="403.6" r="5"><title>active (running + waiting): 136, 49</title></circle>
+<circle cx="298.9" cy="411.6" r="5"><title>active (running + waiting): 141, 44</title></circle>
+<circle cx="306.9" cy="397.2" r="5"><title>active (running + waiting): 146, 53</title></circle>
+<circle cx="316.4" cy="422.8" r="5"><title>active (running + waiting): 152, 37</title></circle>
+<circle cx="324.4" cy="411.6" r="5"><title>active (running + waiting): 157, 44</title></circle>
+<circle cx="332.4" cy="414.8" r="5"><title>active (running + waiting): 162, 42</title></circle>
+<circle cx="340.4" cy="394.0" r="5"><title>active (running + waiting): 167, 55</title></circle>
+<circle cx="349.9" cy="422.8" r="5"><title>active (running + waiting): 173, 37</title></circle>
+<circle cx="357.9" cy="411.6" r="5"><title>active (running + waiting): 178, 44</title></circle>
+<circle cx="365.9" cy="398.8" r="5"><title>active (running + waiting): 183, 52</title></circle>
+<circle cx="373.9" cy="418.0" r="5"><title>active (running + waiting): 188, 40</title></circle>
+<circle cx="383.4" cy="406.8" r="5"><title>active (running + waiting): 194, 47</title></circle>
+<circle cx="391.4" cy="378.0" r="5"><title>active (running + waiting): 199, 65</title></circle>
+<circle cx="399.4" cy="411.6" r="5"><title>active (running + waiting): 204, 44</title></circle>
+<circle cx="407.4" cy="402.0" r="5"><title>active (running + waiting): 209, 50</title></circle>
+<circle cx="415.3" cy="390.8" r="5"><title>active (running + waiting): 214, 57</title></circle>
+<circle cx="424.9" cy="403.6" r="5"><title>active (running + waiting): 220, 49</title></circle>
+<circle cx="432.9" cy="405.2" r="5"><title>active (running + waiting): 225, 48</title></circle>
+<circle cx="440.8" cy="406.8" r="5"><title>active (running + waiting): 230, 47</title></circle>
+<circle cx="448.8" cy="397.2" r="5"><title>active (running + waiting): 235, 53</title></circle>
+<circle cx="458.4" cy="413.2" r="5"><title>active (running + waiting): 241, 43</title></circle>
+<circle cx="466.4" cy="456.4" r="5"><title>active (running + waiting): 246, 16</title></circle>
+<circle cx="474.3" cy="474.0" r="5"><title>active (running + waiting): 251, 5</title></circle>
+<circle cx="482.3" cy="458.0" r="5"><title>active (running + waiting): 256, 15</title></circle>
+<circle cx="491.9" cy="454.8" r="5"><title>active (running + waiting): 262, 17</title></circle>
+<circle cx="499.9" cy="466.0" r="5"><title>active (running + waiting): 267, 10</title></circle>
+<circle cx="507.8" cy="466.0" r="5"><title>active (running + waiting): 272, 10</title></circle>
+<circle cx="515.8" cy="470.8" r="5"><title>active (running + waiting): 277, 7</title></circle>
+<circle cx="523.8" cy="458.0" r="5"><title>active (running + waiting): 282, 15</title></circle>
+<circle cx="533.4" cy="467.6" r="5"><title>active (running + waiting): 288, 9</title></circle>
+<circle cx="541.3" cy="453.2" r="5"><title>active (running + waiting): 293, 18</title></circle>
+<circle cx="549.3" cy="458.0" r="5"><title>active (running + waiting): 298, 15</title></circle>
+<circle cx="557.3" cy="454.8" r="5"><title>active (running + waiting): 303, 17</title></circle>
+<circle cx="566.9" cy="459.6" r="5"><title>active (running + waiting): 309, 14</title></circle>
+<circle cx="574.8" cy="458.0" r="5"><title>active (running + waiting): 314, 15</title></circle>
+<circle cx="582.8" cy="459.6" r="5"><title>active (running + waiting): 319, 14</title></circle>
+<circle cx="590.8" cy="462.8" r="5"><title>active (running + waiting): 324, 12</title></circle>
+<circle cx="600.4" cy="464.4" r="5"><title>active (running + waiting): 330, 11</title></circle>
+<circle cx="608.3" cy="467.6" r="5"><title>active (running + waiting): 335, 9</title></circle>
+<circle cx="616.3" cy="456.4" r="5"><title>active (running + waiting): 340, 16</title></circle>
+<circle cx="624.3" cy="456.4" r="5"><title>active (running + waiting): 345, 16</title></circle>
+<circle cx="633.8" cy="456.4" r="5"><title>active (running + waiting): 351, 16</title></circle>
+<circle cx="641.8" cy="462.8" r="5"><title>active (running + waiting): 356, 12</title></circle>
+<circle cx="649.8" cy="446.8" r="5"><title>active (running + waiting): 361, 22</title></circle>
+<circle cx="657.8" cy="454.8" r="5"><title>active (running + waiting): 366, 17</title></circle>
+<circle cx="667.3" cy="456.4" r="5"><title>active (running + waiting): 372, 16</title></circle>
+<circle cx="675.3" cy="458.0" r="5"><title>active (running + waiting): 377, 15</title></circle>
+<circle cx="683.3" cy="461.2" r="5"><title>active (running + waiting): 382, 13</title></circle>
+<circle cx="691.3" cy="453.2" r="5"><title>active (running + waiting): 387, 18</title></circle>
+</g>
+<g class="hit s3">
+<circle cx="74.0" cy="482.0" r="5"><title>waiting in the queue: 0, 0</title></circle>
+<circle cx="82.0" cy="482.0" r="5"><title>waiting in the queue: 5, 0</title></circle>
+<circle cx="90.0" cy="482.0" r="5"><title>waiting in the queue: 10, 0</title></circle>
+<circle cx="97.9" cy="482.0" r="5"><title>waiting in the queue: 15, 0</title></circle>
+<circle cx="107.5" cy="482.0" r="5"><title>waiting in the queue: 21, 0</title></circle>
+<circle cx="115.5" cy="482.0" r="5"><title>waiting in the queue: 26, 0</title></circle>
+<circle cx="123.4" cy="482.0" r="5"><title>waiting in the queue: 31, 0</title></circle>
+<circle cx="131.4" cy="482.0" r="5"><title>waiting in the queue: 36, 0</title></circle>
+<circle cx="141.0" cy="482.0" r="5"><title>waiting in the queue: 42, 0</title></circle>
+<circle cx="149.0" cy="482.0" r="5"><title>waiting in the queue: 47, 0</title></circle>
+<circle cx="156.9" cy="482.0" r="5"><title>waiting in the queue: 52, 0</title></circle>
+<circle cx="164.9" cy="482.0" r="5"><title>waiting in the queue: 57, 0</title></circle>
+<circle cx="174.5" cy="482.0" r="5"><title>waiting in the queue: 63, 0</title></circle>
+<circle cx="182.5" cy="482.0" r="5"><title>waiting in the queue: 68, 0</title></circle>
+<circle cx="190.4" cy="482.0" r="5"><title>waiting in the queue: 73, 0</title></circle>
+<circle cx="198.4" cy="482.0" r="5"><title>waiting in the queue: 78, 0</title></circle>
+<circle cx="208.0" cy="482.0" r="5"><title>waiting in the queue: 84, 0</title></circle>
+<circle cx="216.0" cy="482.0" r="5"><title>waiting in the queue: 89, 0</title></circle>
+<circle cx="223.9" cy="414.8" r="5"><title>waiting in the queue: 94, 42</title></circle>
+<circle cx="231.9" cy="482.0" r="5"><title>waiting in the queue: 99, 0</title></circle>
+<circle cx="241.5" cy="482.0" r="5"><title>waiting in the queue: 105, 0</title></circle>
+<circle cx="249.5" cy="482.0" r="5"><title>waiting in the queue: 110, 0</title></circle>
+<circle cx="257.4" cy="482.0" r="5"><title>waiting in the queue: 115, 0</title></circle>
+<circle cx="265.4" cy="482.0" r="5"><title>waiting in the queue: 120, 0</title></circle>
+<circle cx="275.0" cy="482.0" r="5"><title>waiting in the queue: 126, 0</title></circle>
+<circle cx="282.9" cy="482.0" r="5"><title>waiting in the queue: 131, 0</title></circle>
+<circle cx="290.9" cy="482.0" r="5"><title>waiting in the queue: 136, 0</title></circle>
+<circle cx="298.9" cy="482.0" r="5"><title>waiting in the queue: 141, 0</title></circle>
+<circle cx="306.9" cy="482.0" r="5"><title>waiting in the queue: 146, 0</title></circle>
+<circle cx="316.4" cy="482.0" r="5"><title>waiting in the queue: 152, 0</title></circle>
+<circle cx="324.4" cy="482.0" r="5"><title>waiting in the queue: 157, 0</title></circle>
+<circle cx="332.4" cy="482.0" r="5"><title>waiting in the queue: 162, 0</title></circle>
+<circle cx="340.4" cy="482.0" r="5"><title>waiting in the queue: 167, 0</title></circle>
+<circle cx="349.9" cy="482.0" r="5"><title>waiting in the queue: 173, 0</title></circle>
+<circle cx="357.9" cy="482.0" r="5"><title>waiting in the queue: 178, 0</title></circle>
+<circle cx="365.9" cy="482.0" r="5"><title>waiting in the queue: 183, 0</title></circle>
+<circle cx="373.9" cy="482.0" r="5"><title>waiting in the queue: 188, 0</title></circle>
+<circle cx="383.4" cy="482.0" r="5"><title>waiting in the queue: 194, 0</title></circle>
+<circle cx="391.4" cy="482.0" r="5"><title>waiting in the queue: 199, 0</title></circle>
+<circle cx="399.4" cy="482.0" r="5"><title>waiting in the queue: 204, 0</title></circle>
+<circle cx="407.4" cy="482.0" r="5"><title>waiting in the queue: 209, 0</title></circle>
+<circle cx="415.3" cy="482.0" r="5"><title>waiting in the queue: 214, 0</title></circle>
+<circle cx="424.9" cy="482.0" r="5"><title>waiting in the queue: 220, 0</title></circle>
+<circle cx="432.9" cy="482.0" r="5"><title>waiting in the queue: 225, 0</title></circle>
+<circle cx="440.8" cy="482.0" r="5"><title>waiting in the queue: 230, 0</title></circle>
+<circle cx="448.8" cy="482.0" r="5"><title>waiting in the queue: 235, 0</title></circle>
+<circle cx="458.4" cy="482.0" r="5"><title>waiting in the queue: 241, 0</title></circle>
+<circle cx="466.4" cy="482.0" r="5"><title>waiting in the queue: 246, 0</title></circle>
+<circle cx="474.3" cy="482.0" r="5"><title>waiting in the queue: 251, 0</title></circle>
+<circle cx="482.3" cy="482.0" r="5"><title>waiting in the queue: 256, 0</title></circle>
+<circle cx="491.9" cy="482.0" r="5"><title>waiting in the queue: 262, 0</title></circle>
+<circle cx="499.9" cy="482.0" r="5"><title>waiting in the queue: 267, 0</title></circle>
+<circle cx="507.8" cy="482.0" r="5"><title>waiting in the queue: 272, 0</title></circle>
+<circle cx="515.8" cy="482.0" r="5"><title>waiting in the queue: 277, 0</title></circle>
+<circle cx="523.8" cy="482.0" r="5"><title>waiting in the queue: 282, 0</title></circle>
+<circle cx="533.4" cy="482.0" r="5"><title>waiting in the queue: 288, 0</title></circle>
+<circle cx="541.3" cy="482.0" r="5"><title>waiting in the queue: 293, 0</title></circle>
+<circle cx="549.3" cy="482.0" r="5"><title>waiting in the queue: 298, 0</title></circle>
+<circle cx="557.3" cy="482.0" r="5"><title>waiting in the queue: 303, 0</title></circle>
+<circle cx="566.9" cy="482.0" r="5"><title>waiting in the queue: 309, 0</title></circle>
+<circle cx="574.8" cy="482.0" r="5"><title>waiting in the queue: 314, 0</title></circle>
+<circle cx="582.8" cy="482.0" r="5"><title>waiting in the queue: 319, 0</title></circle>
+<circle cx="590.8" cy="482.0" r="5"><title>waiting in the queue: 324, 0</title></circle>
+<circle cx="600.4" cy="482.0" r="5"><title>waiting in the queue: 330, 0</title></circle>
+<circle cx="608.3" cy="482.0" r="5"><title>waiting in the queue: 335, 0</title></circle>
+<circle cx="616.3" cy="482.0" r="5"><title>waiting in the queue: 340, 0</title></circle>
+<circle cx="624.3" cy="482.0" r="5"><title>waiting in the queue: 345, 0</title></circle>
+<circle cx="633.8" cy="482.0" r="5"><title>waiting in the queue: 351, 0</title></circle>
+<circle cx="641.8" cy="482.0" r="5"><title>waiting in the queue: 356, 0</title></circle>
+<circle cx="649.8" cy="482.0" r="5"><title>waiting in the queue: 361, 0</title></circle>
+<circle cx="657.8" cy="482.0" r="5"><title>waiting in the queue: 366, 0</title></circle>
+<circle cx="667.3" cy="482.0" r="5"><title>waiting in the queue: 372, 0</title></circle>
+<circle cx="675.3" cy="482.0" r="5"><title>waiting in the queue: 377, 0</title></circle>
+<circle cx="683.3" cy="482.0" r="5"><title>waiting in the queue: 382, 0</title></circle>
+<circle cx="691.3" cy="482.0" r="5"><title>waiting in the queue: 387, 0</title></circle>
+</g>
+<text class="legend" x="722" y="457.2">active (running + waiting)</text>
+<text class="legend" x="722" y="486.0">waiting in the queue</text>
+<text class="title" x="20" y="556">TTFT p99 per 10 s window</text>
+<rect class="band" x="217.6" y="580" width="242.4" height="128"/>
+<text class="note" x="338.8" y="575" text-anchor="middle">70 req/s</text>
+<line class="grid" x1="74" x2="712" y1="708.0" y2="708.0"/>
+<text class="tick" x="68" y="712.0" text-anchor="end">0 ms</text>
+<line class="grid" x1="74" x2="712" y1="682.4" y2="682.4"/>
+<text class="tick" x="68" y="686.4" text-anchor="end">200 ms</text>
+<line class="grid" x1="74" x2="712" y1="656.8" y2="656.8"/>
+<text class="tick" x="68" y="660.8" text-anchor="end">400 ms</text>
+<line class="grid" x1="74" x2="712" y1="631.2" y2="631.2"/>
+<text class="tick" x="68" y="635.2" text-anchor="end">600 ms</text>
+<line class="grid" x1="74" x2="712" y1="605.6" y2="605.6"/>
+<text class="tick" x="68" y="609.6" text-anchor="end">800 ms</text>
+<line class="grid" x1="74" x2="712" y1="580.0" y2="580.0"/>
+<text class="tick" x="68" y="584.0" text-anchor="end">1 s</text>
+<text class="tick" x="74.0" y="724" text-anchor="middle">0</text>
+<text class="tick" x="233.5" y="724" text-anchor="middle">100</text>
+<text class="tick" x="393.0" y="724" text-anchor="middle">200</text>
+<text class="tick" x="552.5" y="724" text-anchor="middle">300</text>
+<text class="tick" x="712.0" y="724" text-anchor="middle">400</text>
+<line class="axis" x1="74" x2="712" y1="708" y2="708"/>
+<text class="tick" x="393.0" y="742" text-anchor="middle">seconds into the run</text>
+<clipPath id="clip2"><rect x="74" y="574" width="638" height="134"/></clipPath>
+<path class="line s4" d="M82.0,661.9L97.9,689.5L113.9,682.4L129.8,680.9L145.8,684.7L161.7,678.1L177.7,668.7L193.6,681.1L209.6,686.1L225.5,590.6L241.5,676.3L257.4,678.0L273.4,670.9L289.3,673.2L305.3,675.8L321.2,674.7L337.2,673.4L353.1,676.9L369.1,672.8L385.0,675.7L401.0,673.5L416.9,674.6L432.9,673.6L448.8,672.5L464.8,664.4L480.7,684.5L496.7,667.4L512.6,669.4L528.6,679.8L544.5,670.5L560.5,676.4L576.4,668.5L592.4,672.6L608.3,667.6L624.3,675.4L640.2,682.0L656.2,673.5L672.1,685.3L688.1,682.0L704.0,676.9" clip-path="url(#clip2)"/>
+<g class="hit s4">
+<circle cx="82.0" cy="661.9" r="5"><title>0-10 s: 360 ms</title></circle>
+<circle cx="97.9" cy="689.5" r="5"><title>10-20 s: 144 ms</title></circle>
+<circle cx="113.9" cy="682.4" r="5"><title>20-30 s: 200 ms</title></circle>
+<circle cx="129.8" cy="680.9" r="5"><title>30-40 s: 212 ms</title></circle>
+<circle cx="145.8" cy="684.7" r="5"><title>40-50 s: 182 ms</title></circle>
+<circle cx="161.7" cy="678.1" r="5"><title>50-60 s: 234 ms</title></circle>
+<circle cx="177.7" cy="668.7" r="5"><title>60-70 s: 307 ms</title></circle>
+<circle cx="193.6" cy="681.1" r="5"><title>70-80 s: 210 ms</title></circle>
+<circle cx="209.6" cy="686.1" r="5"><title>80-90 s: 171 ms</title></circle>
+<circle cx="225.5" cy="590.6" r="5"><title>90-100 s: 917 ms</title></circle>
+<circle cx="241.5" cy="676.3" r="5"><title>100-110 s: 248 ms</title></circle>
+<circle cx="257.4" cy="678.0" r="5"><title>110-120 s: 234 ms</title></circle>
+<circle cx="273.4" cy="670.9" r="5"><title>120-130 s: 290 ms</title></circle>
+<circle cx="289.3" cy="673.2" r="5"><title>130-140 s: 272 ms</title></circle>
+<circle cx="305.3" cy="675.8" r="5"><title>140-150 s: 252 ms</title></circle>
+<circle cx="321.2" cy="674.7" r="5"><title>150-160 s: 260 ms</title></circle>
+<circle cx="337.2" cy="673.4" r="5"><title>160-170 s: 271 ms</title></circle>
+<circle cx="353.1" cy="676.9" r="5"><title>170-180 s: 243 ms</title></circle>
+<circle cx="369.1" cy="672.8" r="5"><title>180-190 s: 275 ms</title></circle>
+<circle cx="385.0" cy="675.7" r="5"><title>190-200 s: 252 ms</title></circle>
+<circle cx="401.0" cy="673.5" r="5"><title>200-210 s: 269 ms</title></circle>
+<circle cx="416.9" cy="674.6" r="5"><title>210-220 s: 261 ms</title></circle>
+<circle cx="432.9" cy="673.6" r="5"><title>220-230 s: 269 ms</title></circle>
+<circle cx="448.8" cy="672.5" r="5"><title>230-240 s: 278 ms</title></circle>
+<circle cx="464.8" cy="664.4" r="5"><title>240-250 s: 341 ms</title></circle>
+<circle cx="480.7" cy="684.5" r="5"><title>250-260 s: 184 ms</title></circle>
+<circle cx="496.7" cy="667.4" r="5"><title>260-270 s: 317 ms</title></circle>
+<circle cx="512.6" cy="669.4" r="5"><title>270-280 s: 301 ms</title></circle>
+<circle cx="528.6" cy="679.8" r="5"><title>280-290 s: 221 ms</title></circle>
+<circle cx="544.5" cy="670.5" r="5"><title>290-300 s: 293 ms</title></circle>
+<circle cx="560.5" cy="676.4" r="5"><title>300-310 s: 247 ms</title></circle>
+<circle cx="576.4" cy="668.5" r="5"><title>310-320 s: 309 ms</title></circle>
+<circle cx="592.4" cy="672.6" r="5"><title>320-330 s: 277 ms</title></circle>
+<circle cx="608.3" cy="667.6" r="5"><title>330-340 s: 316 ms</title></circle>
+<circle cx="624.3" cy="675.4" r="5"><title>340-350 s: 255 ms</title></circle>
+<circle cx="640.2" cy="682.0" r="5"><title>350-360 s: 204 ms</title></circle>
+<circle cx="656.2" cy="673.5" r="5"><title>360-370 s: 270 ms</title></circle>
+<circle cx="672.1" cy="685.3" r="5"><title>370-380 s: 178 ms</title></circle>
+<circle cx="688.1" cy="682.0" r="5"><title>380-390 s: 204 ms</title></circle>
+<circle cx="704.0" cy="676.9" r="5"><title>390-400 s: 243 ms</title></circle>
+</g>
+<text class="legend" x="722" y="680.9">TTFT p99</text>
+<text class="note" x="16" y="764">Source: bench/results/2026-12-06-autoscale-kind-2/scaling.csv and timeline.csv. Each p99 point sits at the middle of its 10 s window.</text>
+</svg>
