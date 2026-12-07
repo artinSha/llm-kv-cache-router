@@ -46,6 +46,8 @@ func main() {
 	flag.Float64Var(&cfg.OneShotFraction, "oneshot-fraction", cfg.OneShotFraction, "fraction of requests that are single questions")
 	flag.IntVar(&cfg.OneShotTokens, "oneshot-tokens", cfg.OneShotTokens, "average single-question size in tokens")
 	flag.IntVar(&cfg.MaxTokens, "max-tokens", cfg.MaxTokens, "reply length requested by every request")
+	flag.StringVar(&cfg.ToolChoice, "tool-choice", cfg.ToolChoice, `tool_choice sent with tools, e.g. "none" for vLLM (default: not sent)`)
+	flag.BoolVar(&cfg.IgnoreEOS, "ignore-eos", cfg.IgnoreEOS, "ask vLLM for exactly -max-tokens tokens per reply (ignore_eos)")
 	flag.Parse()
 
 	recs, err := trace.Generate(cfg)

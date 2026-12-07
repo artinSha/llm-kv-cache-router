@@ -19,6 +19,15 @@ type ChatCompletionRequest struct {
 	MaxCompletionTokens *int            `json:"max_completion_tokens,omitempty"`
 	Stream              bool            `json:"stream,omitempty"`
 	StreamOptions       *StreamOptions  `json:"stream_options,omitempty"`
+
+	// ToolChoice ("auto", "none", ...) says whether the model may call the
+	// tools. vLLM rejects the default "auto" unless started with tool
+	// parsing on, so traces meant for vLLM can send "none".
+	ToolChoice string `json:"tool_choice,omitempty"`
+	// IgnoreEOS is a vLLM extension: keep generating to max_tokens even
+	// after the model's end-of-text token, so every reply has the length
+	// the trace asks for, as with the fake backend. Other servers ignore it.
+	IgnoreEOS bool `json:"ignore_eos,omitempty"`
 }
 
 // OutputLimit returns the requested maximum reply length in tokens, or 0

@@ -191,3 +191,34 @@ func TestLongContextPresetShape(t *testing.T) {
 		t.Errorf("session history is %.0f%% of late-turn prompts, want a large share", 100*s)
 	}
 }
+
+// The real-server options appear only when set, so existing traces stay
+// byte-for-byte the same; tool_choice goes only with tools.
+func TestGenerateRealServerOptions(t *testing.T) {
+	plain, _ := Generate(smallConfig())
+	for _, r := range plain {
+		if bytes.Contains(r.Body, []byte("tool_choice")) || bytes.Contains(r.Body, []byte("ignore_eos")) {
+			t.Fatalf("record %d has real-server options by default: %s", r.Index, r.Body)
+		}
+	}
+
+	cfg := smallConfig()
+	cfg.ToolChoice, cfg.IgnoreEOS = "none", true
+	recs, err := Generate(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range recs {
+		var req openai.ChatCompletionRequest
+		if err := json.Unmarshal(r.Body, &req); err != nil {
+			t.Fatal(err)
+		}
+		wantChoice := "none"
+		if req.Tools == nil {
+			wantChoice = ""
+		}
+		if req.ToolChoice != wantChoice || !req.IgnoreEOS {
+			t.Fatalf("record %d (%s): tool_choice %q ignore_eos %v", r.Index, r.Kind, req.ToolChoice, req.IgnoreEOS)
+		}
+	}
+}

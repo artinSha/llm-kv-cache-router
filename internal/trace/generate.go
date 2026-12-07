@@ -41,6 +41,12 @@ type GenConfig struct {
 	OneShotTokens   int
 
 	MaxTokens int // reply length every request asks for
+
+	// For real servers (see bench/VLLM.md): ToolChoice is sent as
+	// tool_choice when not empty, and IgnoreEOS asks vLLM for exactly
+	// MaxTokens tokens per reply.
+	ToolChoice string
+	IgnoreEOS  bool
 }
 
 // DefaultGenConfig is a light agent workload: 4 agents, each with a ~3k-token
@@ -219,11 +225,22 @@ func (g *generator) body(msgs []openai.ChatMessage, tools json.RawMessage) json.
 		MaxTokens:     &maxTokens,
 		Stream:        true,
 		StreamOptions: &openai.StreamOptions{IncludeUsage: true},
+		ToolChoice:    g.toolChoice(tools),
+		IgnoreEOS:     g.cfg.IgnoreEOS,
 	})
 	if err != nil {
 		panic(err) // only plain strings and ints: can't fail
 	}
 	return b
+}
+
+// toolChoice is the configured tool_choice, sent only with tools: it has
+// no meaning without them.
+func (g *generator) toolChoice(tools json.RawMessage) string {
+	if tools == nil {
+		return ""
+	}
+	return g.cfg.ToolChoice
 }
 
 // tools builds the JSON list of 8 tool descriptions for an agent, with
