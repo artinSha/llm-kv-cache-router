@@ -78,6 +78,7 @@ type PrefixAware struct {
 	ring      *hashRing      // rebuilt when the set of backends changes
 	ringKey   string         // which backends ring was built for
 	decisions Decisions
+	estimate  Estimate
 }
 
 // Decisions counts how PrefixAware made its choices, to show in results
@@ -89,6 +90,23 @@ type Decisions struct {
 	// Overruled counts requests whose best match was on a backend over
 	// the load limit, so they went elsewhere.
 	Overruled int `json:"overruled"`
+}
+
+// Estimate is the policy's own guess at the backends' cache hit rate: of
+// the prompt blocks it sent, how many its index expected the chosen
+// backend to have cached already. Set against the hit rate the backends
+// report, it shows how well the index tracks their real caches.
+type Estimate struct {
+	Blocks       int `json:"blocks"`        // full prompt blocks sent
+	CachedBlocks int `json:"cached_blocks"` // ... expected to be cached where they went
+}
+
+// HitRate returns CachedBlocks / Blocks, or 0 before any blocks.
+func (e Estimate) HitRate() float64 {
+	if e.Blocks == 0 {
+		return 0
+	}
+	return float64(e.CachedBlocks) / float64(e.Blocks)
 }
 
 // NewPrefixAware returns a prefix-aware policy. It panics if LoadFactor is
@@ -118,6 +136,13 @@ func (p *PrefixAware) Decisions() Decisions {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.decisions
+}
+
+// Estimate returns the expected cache hits so far.
+func (p *PrefixAware) Estimate() Estimate {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.estimate
 }
 
 func (p *PrefixAware) Pick(req *Request, candidates []*Backend) (*Backend, error) {
@@ -172,12 +197,16 @@ func (p *PrefixAware) Pick(req *Request, candidates []*Backend) (*Backend, error
 	return p.leastBusy(candidates), nil // not reached: some backend is always under the limit
 }
 
-// Started counts the request against b and records that b now has its
-// prompt cached. Recording at the start means a conversation's next turn
-// follows this one even if it arrives before this one finishes.
+// Started counts the request against b, adds what the index expects b to
+// have cached to the Estimate, and records that b now has the prompt
+// cached. Recording at the start means a conversation's next turn follows
+// this one even if it arrives before this one finishes.
 func (p *PrefixAware) Started(b *Backend, req *Request) {
+	cached := p.index.Match(b.ID, req.BlockHashes) // before recording this prompt
 	p.mu.Lock()
 	p.load[b.ID]++
+	p.estimate.Blocks += len(req.BlockHashes)
+	p.estimate.CachedBlocks += cached
 	p.mu.Unlock()
 	p.index.Record(b.ID, req.BlockHashes)
 }

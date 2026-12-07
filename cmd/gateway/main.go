@@ -49,9 +49,10 @@ func main() {
 
 	// Record how the prefix policy made its choices, for benchmark notes.
 	if p, ok := cfg.Router.(*router.PrefixAware); ok {
-		d := p.Decisions()
+		d, e := p.Decisions(), p.Estimate()
 		log.Info("prefix decisions", "match", d.Match, "hashed", d.Hashed,
-			"no_blocks", d.NoBlocks, "overruled", d.Overruled)
+			"no_blocks", d.NoBlocks, "overruled", d.Overruled,
+			"estimated_hit_rate", fmt.Sprintf("%.4f", e.HitRate()))
 	}
 }
 
@@ -244,6 +245,14 @@ func addPrefixMetrics(met *metrics.Metrics, rt router.Router) {
 			"How the prefix policy chose: followed a cache match, placed by hash, prompt too short, or best match overruled by the load limit.",
 			map[string]string{"decision": name}, func() float64 { return float64(get(p.Decisions())) })
 	}
+	// The policy's guess at the cache hit rate (expected / sent), to set
+	// against what the backends report.
+	met.CounterFunc("gateway_prefix_blocks_total",
+		"Full prompt blocks the prefix policy sent to backends.",
+		nil, func() float64 { return float64(p.Estimate().Blocks) })
+	met.CounterFunc("gateway_prefix_expected_cached_blocks_total",
+		"Of those, blocks the prefix index expected the chosen backend to have cached.",
+		nil, func() float64 { return float64(p.Estimate().CachedBlocks) })
 }
 
 // newRouter builds the routing policy named on the command line.

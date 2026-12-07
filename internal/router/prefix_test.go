@@ -217,3 +217,26 @@ func TestPrefixNoBlocksGoesLeastLoaded(t *testing.T) {
 		t.Fatalf("picked %s, want the idle backend b", b.ID)
 	}
 }
+
+// The estimate counts, per request, the blocks the index expected the
+// chosen backend to hold: none for a session's first turn, all of the
+// earlier turn's blocks for the next.
+func TestPrefixEstimate(t *testing.T) {
+	p := NewPrefixAware(DefaultPrefixConfig())
+	bs := backends("a", "b", "c")
+	first := prompt("sys", 6, "s1", 2) // 8 blocks
+	b := send(t, p, first, bs)
+	p.Finished(b, first, nil)
+	next := prompt("sys", 6, "s1", 4) // the same 8 blocks, then 2 more
+	b = send(t, p, next, bs)
+	p.Finished(b, next, nil)
+
+	got := p.Estimate()
+	want := Estimate{Blocks: 8 + 10, CachedBlocks: 0 + 8}
+	if got != want {
+		t.Fatalf("Estimate() = %+v, want %+v", got, want)
+	}
+	if r := got.HitRate(); r != 8.0/18 {
+		t.Errorf("HitRate() = %v, want %v", r, 8.0/18)
+	}
+}
