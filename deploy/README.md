@@ -72,7 +72,10 @@ registry needed), and installs Prometheus and KEDA at pinned chart versions.
   lookup drops it; then SIGTERM lets running requests finish. A request
   that still reaches it is refused and retried on another backend.
 - **Scaling down slowly.** Each removed backend takes its cache with it, so
-  scale-down waits for a minute of low demand and removes one pod per 15 s.
+  scale-down removes one pod per 15 s, and only once no HPA reading in the
+  last minute called for more. That minute counts from the last high
+  reading, not from when the load drops, so it can end sooner after a
+  drop (35 s in the measured run; see `bench/README.md`).
 - **One gateway.** The prefix policy's picture of the backends' caches is
   in the gateway's memory. Several gateways would each see part of the
   traffic and route worse. Sharing that state is not done yet.
