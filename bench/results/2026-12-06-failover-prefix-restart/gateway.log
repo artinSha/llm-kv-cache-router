@@ -1,0 +1,13 @@
+time=2026-12-06T16:46:47.466-07:00 level=INFO msg="gateway listening" addr=127.0.0.1:19000 policy=prefix backends="[b0 b1 b2 b3]" api_keys=false rate_limit=0 max_running=0 health_interval=1s retries=1
+time=2026-12-06T16:46:47.466-07:00 level=INFO msg="prefix settings" load_factor=1 min_match_blocks=4 index_blocks=8192
+time=2026-12-06T16:47:07.692-07:00 level=WARN msg="proxy request failed" backend=b1 path=/v1/chat/completions err="backend response truncated\nunexpected EOF"
+time=2026-12-06T16:47:07.692-07:00 level=WARN msg="circuit breaker opened" backend=b1 cooldown=5s
+time=2026-12-06T16:47:07.692-07:00 level=WARN msg="proxy request failed" backend=b1 path=/v1/chat/completions err="backend response truncated\nunexpected EOF"
+time=2026-12-06T16:47:07.692-07:00 level=WARN msg="proxy request failed" backend=b1 path=/v1/chat/completions err="backend response truncated\nunexpected EOF"
+time=2026-12-06T16:47:07.692-07:00 level=WARN msg="proxy request failed" backend=b1 path=/v1/chat/completions err="backend response truncated\nunexpected EOF"
+time=2026-12-06T16:47:07.692-07:00 level=WARN msg="proxy request failed" backend=b1 path=/v1/chat/completions err="backend response truncated\nunexpected EOF"
+time=2026-12-06T16:47:07.692-07:00 level=WARN msg="proxy request failed" backend=b1 path=/v1/chat/completions err="backend response truncated\nunexpected EOF"
+time=2026-12-06T16:47:07.692-07:00 level=WARN msg="proxy request failed" backend=b1 path=/v1/chat/completions err="backend response truncated\nunexpected EOF"
+time=2026-12-06T16:47:09.467-07:00 level=WARN msg="backend down" backend=b1
+time=2026-12-06T16:47:19.467-07:00 level=INFO msg="backend up" backend=b1
+time=2026-12-06T16:47:26.694-07:00 level=INFO msg="prefix decisions" match=1544 hashed=399 no_blocks=0 overruled=675

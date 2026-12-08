@@ -1,5 +1,5 @@
-// Command fakebackend runs a fake OpenAI-compatible inference server with a
-// simulated prefix cache. See package internal/fakebackend.
+// Command fakebackend runs a fake LLM inference server with a simulated
+// cache (see package fakebackend).
 //
 // Example:
 //
@@ -46,11 +46,15 @@ func main() {
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
-	// Shut down cleanly on Ctrl-C or SIGTERM (what Kubernetes and docker
-	// send), letting in-flight requests finish for a few seconds.
+	// On Ctrl-C or SIGTERM (sent by Docker and Kubernetes), give running
+	// requests a few seconds to finish before exiting.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// Shutdown makes ListenAndServe return at once, so main waits on
+	// `drained` for running requests to finish (or the timeout to pass).
+	drained := make(chan struct{})
 	go func() {
+		defer close(drained)
 		<-ctx.Done()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
@@ -64,4 +68,5 @@ func main() {
 		log.Error("server failed", "err", err)
 		os.Exit(1)
 	}
+	<-drained
 }

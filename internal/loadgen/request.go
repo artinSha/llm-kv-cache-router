@@ -15,18 +15,16 @@ import (
 	"github.com/artinSha/llm-kv-cache-router/internal/trace"
 )
 
-// BackendHeader is the response header naming the backend that served a
-// request (set by the gateway).
+// BackendHeader is the reply header, set by the gateway, naming the backend
+// that served the request.
 const BackendHeader = "X-Routed-To"
 
 // Result is the outcome of one request, as the client saw it.
 //
-// Latencies are measured from the request's *scheduled* send time, not
-// from when it was actually sent. If the load generator itself falls
-// behind, that delay counts against the system instead of silently
-// vanishing (avoiding "coordinated omission"). SendLag records how late
-// the send was, so a run where the generator was the bottleneck can be
-// spotted and thrown out.
+// Times are measured from when the request was *supposed* to be sent. If
+// the load generator itself runs late, that delay still counts, instead of
+// quietly disappearing. SendLag shows how late it was, to spot runs where
+// the generator couldn't keep up.
 type Result struct {
 	Index   int
 	Kind    string
@@ -38,33 +36,42 @@ type Result struct {
 	Backend string
 	Status  int
 
-	Scheduled time.Duration // offset of the scheduled send from run start
-	SendLag   time.Duration // actual send time minus scheduled send time
-	TTFT      time.Duration // scheduled send -> first output token
-	E2E       time.Duration // scheduled send -> response complete
+	Scheduled time.Duration // planned send time, from the start of the run
+	SendLag   time.Duration // how late it was actually sent
+	TTFT      time.Duration // planned send -> first output token
+	E2E       time.Duration // planned send -> reply complete
 
 	PromptTokens int
 	CachedTokens int
 	OutputTokens int
+	// CachedReported is whether the server sent cached_tokens at all
+	// (vLLM may not), as opposed to sending 0.
+	CachedReported bool
 
 	// Err is empty on success.
 	Err string
 }
 
+// newResult starts a Result with the record's labels filled in.
+func newResult(rec trace.Record, scheduled time.Duration) Result {
+	return Result{Index: rec.Index, Kind: rec.Kind, Session: rec.Session, Turn: rec.Turn, Scheduled: scheduled}
+}
+
 // OK reports whether the request completed successfully.
 func (r *Result) OK() bool { return r.Err == "" }
 
-// sendOne sends rec to baseURL and measures it. scheduled is when the
-// request was meant to be sent; the call should happen at or just after it.
+// Send sends one request now and measures it, for tools that check a
+// server one request at a time (cmd/preflight).
+func Send(ctx context.Context, client *http.Client, baseURL string, rec trace.Record) Result {
+	now := time.Now()
+	return sendOne(ctx, client, baseURL, rec, now, now)
+}
+
+// sendOne sends rec to baseURL and measures it. scheduled is when it was
+// supposed to be sent.
 func sendOne(ctx context.Context, client *http.Client, baseURL string, rec trace.Record, start, scheduled time.Time) Result {
-	res := Result{
-		Index:     rec.Index,
-		Kind:      rec.Kind,
-		Session:   rec.Session,
-		Turn:      rec.Turn,
-		Scheduled: scheduled.Sub(start),
-		SendLag:   time.Since(scheduled),
-	}
+	res := newResult(rec, scheduled.Sub(start))
+	res.SendLag = time.Since(scheduled)
 	fail := func(format string, args ...any) Result {
 		res.Err = fmt.Sprintf(format, args...)
 		res.E2E = time.Since(scheduled)
@@ -102,8 +109,8 @@ func sendOne(ctx context.Context, client *http.Client, baseURL string, rec trace
 	return res
 }
 
-// chunk covers both chat and completions streaming chunks, plus the error
-// event the gateway sends if a backend fails mid-stream.
+// chunk is one streamed event: a piece of reply (chat or completions
+// format), the final token counts, or an error from the gateway.
 type chunk struct {
 	Choices []struct {
 		Delta struct {
@@ -115,8 +122,8 @@ type chunk struct {
 	Error *openai.ErrorDetail `json:"error"`
 }
 
-// readStream consumes an SSE response, recording TTFT at the first event
-// that carries output text, and token counts from the usage chunk.
+// readStream reads a streamed reply. It records the time of the first
+// event with reply text, and the token counts from the last event.
 func readStream(body io.Reader, scheduled time.Time, res *Result) error {
 	sc := bufio.NewScanner(body)
 	sc.Buffer(make([]byte, 64<<10), 4<<20)
@@ -124,11 +131,11 @@ func readStream(body io.Reader, scheduled time.Time, res *Result) error {
 	for sc.Scan() {
 		data, ok := strings.CutPrefix(sc.Text(), "data: ")
 		if !ok {
-			continue // blank separator lines, comments
+			continue // blank lines between events
 		}
 		if data == "[DONE]" {
-			// Prefer the server's count: a real server may pack
-			// several tokens into one event.
+			// Prefer the server's own count (real servers may put
+			// several tokens in one event).
 			if res.OutputTokens == 0 {
 				res.OutputTokens = contentEvents
 			}
@@ -159,8 +166,8 @@ func readStream(body io.Reader, scheduled time.Time, res *Result) error {
 	return fmt.Errorf("stream ended without [DONE]")
 }
 
-// readJSON handles a non-streaming response. The whole answer arrives at
-// once, so TTFT equals end-to-end latency.
+// readJSON reads a non-streamed reply. It arrives all at once, so the
+// first token arrives with the last.
 func readJSON(body io.Reader, scheduled time.Time, res *Result) error {
 	var c chunk
 	if err := json.NewDecoder(body).Decode(&c); err != nil {
@@ -178,5 +185,6 @@ func applyUsage(res *Result, u *openai.Usage) {
 	res.OutputTokens = u.CompletionTokens
 	if u.PromptTokensDetails != nil {
 		res.CachedTokens = u.PromptTokensDetails.CachedTokens
+		res.CachedReported = true
 	}
 }

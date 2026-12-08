@@ -1,0 +1,3 @@
+time=2026-12-07T11:21:03.901-07:00 level=INFO msg="gateway listening" addr=127.0.0.1:19000 policy=prefix backends="[b0 b1 b2 b3]" backends_dns="" api_keys=false rate_limit=0 max_running=0 max_running_per_backend=0 health_interval=1s retries=1
+time=2026-12-07T11:21:03.901-07:00 level=INFO msg="prefix settings" load_factor=1 min_match_blocks=4 index_blocks=8192
+time=2026-12-07T11:22:45.949-07:00 level=INFO msg="prefix decisions" match=1779 hashed=448 no_blocks=0 overruled=722 estimated_hit_rate=0.8458

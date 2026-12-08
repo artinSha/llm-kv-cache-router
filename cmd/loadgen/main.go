@@ -1,5 +1,6 @@
-// Command loadgen replays a trace against the gateway with open-loop
-// Poisson arrivals and reports latency, throughput and cache hit rate.
+// Command loadgen replays a trace against the gateway, sending requests at
+// random times averaging -rate per second, and reports latency, throughput
+// and cache hit rate (see package loadgen).
 //
 //	go run ./cmd/loadgen -url http://localhost:8000 -trace traces/agent.jsonl \
 //	    -rate 20 -label roundrobin -out bench/results/rr-20

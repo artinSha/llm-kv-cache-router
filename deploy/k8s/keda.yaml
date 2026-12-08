@@ -1,0 +1,39 @@
+# Autoscale the backend pool on demand seen by the gateway.
+#
+# The signal is gateway_requests_active: requests admitted and not yet
+# finished, whether waiting in the gateway's queue or running at a
+# backend. KEDA sets replicas = ceil(active / threshold), so with a
+# threshold of 12 each backend is aimed at 12 of its 16 slots: busy, with
+# room for bursts.
+#
+# Why not CPU? A backend's work is bounded by its slots, not its CPU
+# (on a GPU server, CPU says little about load). And why not just the
+# waiting count? It stays at zero until every backend is full, then can't
+# tell how many backends are needed, or when to scale back down. Waiting
+# plus running measures the demand itself.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: fakebackend
+  namespace: kv-router
+spec:
+  scaleTargetRef:
+    name: fakebackend
+  # With a minimum above zero, KEDA hands scaling to Kubernetes' HPA,
+  # which re-reads the metric every 15 s.
+  minReplicaCount: 2
+  maxReplicaCount: 8
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          # Wait for demand to stay low for a minute before removing
+          # backends: each removal throws away that backend's cache.
+          stabilizationWindowSeconds: 60
+          policies: [{ type: Pods, value: 1, periodSeconds: 15 }]
+  triggers:
+    - type: prometheus
+      metadata:
+        serverAddress: http://prometheus-server.monitoring.svc.cluster.local
+        query: sum(gateway_requests_active)
+        threshold: "12"

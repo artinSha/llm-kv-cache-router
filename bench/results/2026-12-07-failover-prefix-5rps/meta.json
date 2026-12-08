@@ -1,0 +1,18 @@
+{
+  "policy": "prefix",
+  "rate": 5,
+  "num_backends": 4,
+  "arrival_seed": 1,
+  "warmup": 200,
+  "killed_backend": "b1",
+  "load_start_unix": 1796671984.978,
+  "kill_at_s": 15.044,
+  "restart_at_s": null,
+  "backend_flags": "-prefill-per-token 100us -decode-per-token 10ms -max-concurrency 16 -cache-blocks 8192",
+  "trace_flags": "-seed 1 -sessions 200 -concurrent-sessions 32",
+  "gateway_flags": "",
+  "git_commit": "e56a257aaa4bef26516fd47fe7ca707883f27b83",
+  "date": "2026-12-07T19:39:25Z",
+  "machine": "Darwin arm64, 12 CPUs",
+  "go": "go1.27.4"
+}

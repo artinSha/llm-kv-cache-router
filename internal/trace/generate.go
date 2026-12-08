@@ -9,51 +9,50 @@ import (
 	"github.com/artinSha/llm-kv-cache-router/internal/openai"
 )
 
-// GenConfig describes a synthetic workload. Token counts are approximate
-// (measured with package tokenize) and vary ±50% around the given mean.
+// GenConfig describes a made-up workload. Sizes are in tokens (as counted
+// by package tokenize) and each actual size varies ±50% around the value.
 type GenConfig struct {
 	Seed  uint64
 	Model string
 
-	// Sessions is the number of multi-turn agent sessions in the trace.
-	Sessions int
-	// ConcurrentSessions is how many sessions are in progress at once.
-	// Requests are drawn from these at random, so a larger value spreads
-	// one session's turns further apart and means more distinct prefixes
-	// competing for cache space at any moment.
+	Sessions int // number of agent conversations
+	// ConcurrentSessions is how many conversations are in progress at
+	// once. More means each one's turns are further apart, and more
+	// different prompts compete for cache space.
 	ConcurrentSessions int
-	// MinTurns and MaxTurns bound the turns per session.
-	MinTurns, MaxTurns int
+	MinTurns, MaxTurns int // turns per conversation
 
-	// AgentTypes is the number of distinct (system prompt, tools) pairs.
-	// Sessions of one type share that whole prefix, like many users of
-	// the same agent product.
+	// AgentTypes is the number of different agents. Conversations with the
+	// same agent start with the same system prompt and tools, like many
+	// users of one product.
 	AgentTypes         int
 	SystemPromptTokens int
-	// ToolsTokens is the total size of the tool *descriptions*. The JSON
-	// structure of the 8 tool definitions adds about 520 tokens on top,
-	// because the tokenizer makes every punctuation character a token.
-	// Real tool schemas are similarly punctuation-heavy.
+	// ToolsTokens is the size of the tool descriptions. The JSON around
+	// the 8 tools adds ~520 more tokens, since each punctuation mark is a
+	// token.
 	ToolsTokens int
 
-	// UserTokens is the mean size of a user message (a task or a tool
-	// result); AssistantTokens the mean size of an assistant reply kept
-	// in the history.
-	UserTokens      int
-	AssistantTokens int
+	UserTokens      int // size of each new user message (a task or tool output)
+	AssistantTokens int // size of each earlier reply kept in the history
 
-	// OneShotFraction is the share of requests that are standalone
-	// one-shot chats with no shared prefix, of mean size OneShotTokens.
+	// OneShotFraction is the share of requests that are single questions
+	// unrelated to any conversation, each about OneShotTokens long.
 	OneShotFraction float64
 	OneShotTokens   int
 
-	// MaxTokens is the output length requested by every request.
-	MaxTokens int
+	MaxTokens int // reply length every request asks for
+
+	// For real servers (see bench/VLLM.md): ToolChoice is sent as
+	// tool_choice when not empty, and IgnoreEOS asks vLLM for exactly
+	// MaxTokens tokens per reply.
+	ToolChoice string
+	IgnoreEOS  bool
 }
 
-// DefaultGenConfig is a moderate agent workload: 4 agent products with
-// ~3k-token shared prefixes (1.5k system prompt, ~1.5k tools including
-// JSON structure), sessions of 4–12 turns, 20% one-shot traffic.
+// DefaultGenConfig is a light agent workload: 4 agents, each with a ~3k-token
+// shared start (1.5k system prompt + ~1.5k tools), conversations of 4–12
+// turns, and 20% single questions. Prompts are short, so the shared start
+// is most of each prompt.
 func DefaultGenConfig() GenConfig {
 	return GenConfig{
 		Seed:               1,
@@ -73,6 +72,35 @@ func DefaultGenConfig() GenConfig {
 	}
 }
 
+// LongContextGenConfig is a coding-agent-like workload where each
+// conversation's own history makes up much of the prompt.
+//
+// Its shape follows TraceLab's measurements of real coding-agent sessions
+// (https://arxiv.org/abs/2606.30560): each turn adds ~875 tokens, replies
+// are ~214 tokens, and conversations average ~9 turns. Here: 661-token user
+// messages + 214-token replies per turn, 6–12 turns.
+//
+// Sizes are scaled down: prompts grow from ~8.5K to ~16K tokens, where
+// TraceLab's typical prompt is ~119K. Full size would make trace files
+// hundreds of MB, since each line stores its whole prompt.
+func LongContextGenConfig() GenConfig {
+	cfg := DefaultGenConfig()
+	cfg.MinTurns = 6
+	cfg.MaxTurns = 12
+	cfg.SystemPromptTokens = 6000
+	cfg.ToolsTokens = 2000 // + ~520 tokens of JSON structure
+	cfg.UserTokens = 661
+	cfg.AssistantTokens = 214
+	cfg.MaxTokens = 214
+	return cfg
+}
+
+// Presets are the named workloads tracegen -preset accepts.
+var Presets = map[string]func() GenConfig{
+	"default":      DefaultGenConfig,
+	"long-context": LongContextGenConfig,
+}
+
 func (c *GenConfig) validate() error {
 	switch {
 	case c.Sessions < 0, c.ConcurrentSessions < 1:
@@ -89,15 +117,14 @@ func (c *GenConfig) validate() error {
 	return nil
 }
 
-// Generate builds a trace from cfg. The same config, seed included,
-// always gives the same trace.
+// Generate builds a trace from cfg. The same cfg always gives the same trace.
 func Generate(cfg GenConfig) ([]Record, error) {
 	if err := cfg.validate(); err != nil {
 		return nil, err
 	}
 	g := &generator{cfg: cfg, rng: rand.New(rand.NewPCG(cfg.Seed, 0x7261636b))}
 
-	// Shared prefixes per agent type, generated up front.
+	// Each agent's system prompt and tools, made once and shared.
 	types := make([]agentType, cfg.AgentTypes)
 	for i := range types {
 		types[i] = agentType{
@@ -158,9 +185,8 @@ type generator struct {
 	rng *rand.Rand
 }
 
-// nextTurn emits the session's next request: the history so far plus a
-// new user message. It then appends a fixed assistant reply to the
-// history, ready for the following turn.
+// nextTurn makes the session's next request (history so far + a new user
+// message), then adds a made-up reply to the history for the next turn.
 func (g *generator) nextTurn(index int, s *session, tools json.RawMessage) Record {
 	s.turn++
 	s.messages = append(s.messages, openai.ChatMessage{
@@ -188,8 +214,8 @@ func (g *generator) oneShot(index int) Record {
 	return Record{Index: index, Kind: KindOneShot, Path: "/v1/chat/completions", Body: g.body(msgs, nil)}
 }
 
-// body builds a streaming chat request. Streaming with usage lets the load
-// generator measure time to first token and read cached-token counts.
+// body builds a streamed chat request that asks for token counts at the
+// end, so the load generator can measure time to first token and cache hits.
 func (g *generator) body(msgs []openai.ChatMessage, tools json.RawMessage) json.RawMessage {
 	maxTokens := g.cfg.MaxTokens
 	b, err := json.Marshal(openai.ChatCompletionRequest{
@@ -199,6 +225,8 @@ func (g *generator) body(msgs []openai.ChatMessage, tools json.RawMessage) json.
 		MaxTokens:     &maxTokens,
 		Stream:        true,
 		StreamOptions: &openai.StreamOptions{IncludeUsage: true},
+		ToolChoice:    g.toolChoice(tools),
+		IgnoreEOS:     g.cfg.IgnoreEOS,
 	})
 	if err != nil {
 		panic(err) // only plain strings and ints: can't fail
@@ -206,9 +234,17 @@ func (g *generator) body(msgs []openai.ChatMessage, tools json.RawMessage) json.
 	return b
 }
 
-// tools builds a JSON tool-definition array for an agent type, with about
-// ToolsTokens tokens of description spread across 8 tools, plus ~520
-// tokens of JSON structure.
+// toolChoice is the configured tool_choice, sent only with tools: it has
+// no meaning without them.
+func (g *generator) toolChoice(tools json.RawMessage) string {
+	if tools == nil {
+		return ""
+	}
+	return g.cfg.ToolChoice
+}
+
+// tools builds the JSON list of 8 tool descriptions for an agent, with
+// ToolsTokens tokens of description between them.
 func (g *generator) tools(agentType int) json.RawMessage {
 	const n = 8
 	type fn struct {
@@ -232,7 +268,7 @@ func (g *generator) tools(agentType int) json.RawMessage {
 	return b
 }
 
-// around returns a size uniformly distributed in [mean/2, 3*mean/2].
+// around returns a random size between mean/2 and 3*mean/2.
 func (g *generator) around(mean int) int {
 	if mean <= 1 {
 		return max(mean, 0)
@@ -240,8 +276,8 @@ func (g *generator) around(mean int) int {
 	return mean/2 + g.rng.IntN(mean+1)
 }
 
-// text returns n random lowercase words of 1–4 letters. With package
-// tokenize each such word is exactly one token, so n words ≈ n tokens.
+// text returns n random words of 1–4 letters, which package tokenize counts
+// as exactly n tokens.
 func (g *generator) text(n int) string {
 	var b strings.Builder
 	b.Grow(n * 4)

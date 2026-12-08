@@ -1,0 +1,41 @@
+# A load test with three phases, to watch the backends scale up and down:
+#   low  (LOW req/s for 90 s)  -> about 2 backends
+#   high (HIGH req/s for 150 s) -> more backends
+#   low  again for 150 s        -> back down
+# Each phase is a separate loadgen run on its own trace (different seed), so
+# conversations don't carry over between phases. Results stay in the pod's
+# log; bench/autoscale.sh copies them out.
+#
+#   kubectl apply -f deploy/k8s/loadgen-job.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: loadgen
+  namespace: kv-router
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: loadgen
+          image: kv-router/loadgen:dev
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: LOW, value: "20" }
+            - { name: HIGH, value: "70" }
+          command: ["/busybox/sh", "-c"]
+          args:
+            - |
+              set -e
+              phase() { # name rate seconds seed
+                n=$(( $2 * $3 ))
+                /tracegen -seed $4 -sessions $(( n / 9 + 50 )) -concurrent-sessions 64 -o $1.jsonl 2>/dev/null
+                echo "phase $1 start $(date +%s) rate $2"
+                /loadgen -url http://gateway:8000 -trace $1.jsonl -n $n -rate $2 -seed $4 -label $1 -out $1 >/dev/null
+                echo "phase $1 end $(date +%s)"
+              }
+              phase low1 $LOW 90 1
+              phase high $HIGH 150 2
+              phase low2 $LOW 150 3
+              for p in low1 high low2; do echo "=== $p.csv"; cat $p.csv; done

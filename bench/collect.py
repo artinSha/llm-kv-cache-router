@@ -15,7 +15,10 @@ import csv
 import glob
 import json
 import os
+import re
 import sys
+
+from backend_cache import hit_rate
 
 COLUMNS = [
     ("label", lambda s: s["label"]),
@@ -32,15 +35,34 @@ COLUMNS = [
     ("e2e_p50_ms", lambda s: round(s["e2e"]["p50_ms"], 1)),
     ("e2e_p99_ms", lambda s: round(s["e2e"]["p99_ms"], 1)),
     ("cache_hit_rate", lambda s: round(s["cache_hit_rate"], 4)),
+    # From the backends' counters, warm-up included (see backend_cache.py);
+    # empty when they weren't saved.
+    ("backend_cache_hit_rate_with_warmup", lambda s: hit_rate(s["_prefix"] + ".backend-metrics")),
+    # The prefix policy's own estimate, warm-up included, to set against
+    # the column above; empty for other policies and older runs.
+    ("estimated_cache_hit_rate_with_warmup", lambda s: estimated_hit_rate(s["_prefix"])),
     ("max_send_lag_ms", lambda s: round(s["max_send_lag_ms"], 1)),
 ]
+
+
+def estimated_hit_rate(prefix):
+    """estimated_hit_rate from the gateway log's "prefix decisions" line,
+    written at shutdown: <dir>/rate-80 -> <dir>/gateway-80.log."""
+    d, name = os.path.split(prefix)
+    path = os.path.join(d, "gateway-" + name.removeprefix("rate-") + ".log")
+    if not os.path.exists(path):
+        return ""
+    found = re.findall(r"estimated_hit_rate=([0-9.]+)", open(path).read())
+    return float(found[-1]) if found else ""
 
 
 def collect(sweep_dir):
     summaries = []
     for path in glob.glob(os.path.join(sweep_dir, "rate-*.summary.json")):
         with open(path) as f:
-            summaries.append(json.load(f))
+            s = json.load(f)
+        s["_prefix"] = path.removesuffix(".summary.json")
+        summaries.append(s)
     summaries.sort(key=lambda s: s["target_rate"])
     if not summaries:
         sys.exit(f"no rate-*.summary.json files in {sweep_dir}")

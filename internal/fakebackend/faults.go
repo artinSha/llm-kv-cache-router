@@ -5,26 +5,22 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"sync"
+
+	"github.com/artinSha/llm-kv-cache-router/internal/openai"
 )
 
-// Faults are failure modes that can be switched on at runtime, so the
-// gateway's health checks, circuit breaking and retries can be tested
-// against a backend that misbehaves in controlled ways. Killing the process
-// covers the "backend dies" case and needs no setting here.
+// Faults are ways to make the server misbehave on purpose, switched on
+// while it runs, to test how the gateway copes. (To test a server dying,
+// just stop the process.)
 type Faults struct {
-	// ErrorRate is the fraction of requests, 0 to 1, that fail at once
-	// with HTTP 500.
-	ErrorRate float64 `json:"error_rate"`
-	// SlowFactor multiplies prefill and decode time. 1 is normal speed;
-	// values below 1 are treated as 1.
-	SlowFactor float64 `json:"slow_factor"`
-	// Unhealthy makes /health return 503. Requests are still served, so
-	// a test can check the gateway stops sending them.
-	Unhealthy bool `json:"unhealthy"`
+	ErrorRate  float64 `json:"error_rate"`  // share of requests (0–1) failed at once with HTTP 500
+	SlowFactor float64 `json:"slow_factor"` // multiplies all timings; 1 = normal speed, minimum 1
+	Unhealthy  bool    `json:"unhealthy"`   // /health reports failure, but requests are still served
 }
 
-// faultState holds the current faults and a seeded random source, so which
-// requests fail is reproducible for a given seed and arrival order.
+// faultState holds the current faults. A seeded random generator picks
+// which requests fail, so the same seed and request order fail the same
+// requests.
 type faultState struct {
 	mu     sync.Mutex
 	faults Faults
@@ -52,29 +48,28 @@ func (f *faultState) set(v Faults) {
 	f.faults = v
 }
 
-// shouldFail decides whether this request gets an injected error.
+// shouldFail decides whether to fail this request on purpose.
 func (f *faultState) shouldFail() bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.faults.ErrorRate > 0 && f.rng.Float64() < f.faults.ErrorRate
 }
 
-// handleFaults serves GET (read the current faults) and PUT (replace them)
-// on /admin/faults. PUT takes the whole Faults object; fields left out
-// reset to their zero value, with SlowFactor clamped to 1.
+// handleFaults serves /admin/faults: GET shows the current faults, PUT
+// replaces them (fields left out are reset).
 func (s *Server) handleFaults(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPut {
 		var v Faults
 		if err := json.NewDecoder(r.Body).Decode(&v); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid_request_error", err.Error())
+			openai.WriteError(w, http.StatusBadRequest, "invalid_request_error", err.Error())
 			return
 		}
 		s.faults.set(v)
 	}
-	writeJSON(w, http.StatusOK, s.faults.get())
+	openai.WriteJSON(w, http.StatusOK, s.faults.get())
 }
 
-// handleHealth reports whether the backend wants traffic.
+// handleHealth answers health checks: 200 if healthy, 503 if not.
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	if s.faults.get().Unhealthy {
 		http.Error(w, "unhealthy", http.StatusServiceUnavailable)

@@ -141,3 +141,84 @@ func TestGenerateRejectsBadConfig(t *testing.T) {
 		t.Fatal("accepted MaxTurns < MinTurns")
 	}
 }
+
+// The long-context preset should grow each session by ~875 tokens per turn
+// (TraceLab's median append), and by turn 9+ the session's own history
+// should be a large share (over 40%) of the prompt; in the default preset
+// the shared system prompt and tools dominate instead.
+func TestLongContextPresetShape(t *testing.T) {
+	cfg := LongContextGenConfig()
+	cfg.Sessions = 30
+	recs, err := Generate(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	promptTokens := func(r Record) int {
+		var req openai.ChatCompletionRequest
+		json.Unmarshal(r.Body, &req)
+		return tokenize.Count(openai.RenderChat(&req))
+	}
+
+	first := map[string]int{}
+	var growth []float64
+	var lastShare []float64
+	for _, r := range recs {
+		if r.Kind != KindAgent {
+			continue
+		}
+		n := promptTokens(r)
+		if r.Turn == 1 {
+			first[r.Session] = n
+			continue
+		}
+		growth = append(growth, float64(n-first[r.Session])/float64(r.Turn-1))
+		if r.Turn >= cfg.MinTurns+3 {
+			lastShare = append(lastShare, float64(n-first[r.Session])/float64(n))
+		}
+	}
+	mean := func(xs []float64) float64 {
+		s := 0.0
+		for _, x := range xs {
+			s += x
+		}
+		return s / float64(len(xs))
+	}
+	// Role tags add a few tokens per message on top of the content.
+	if g := mean(growth); g < 800 || g > 1000 {
+		t.Errorf("mean growth per turn %.0f tokens, want ~875", g)
+	}
+	if s := mean(lastShare); s < 0.4 {
+		t.Errorf("session history is %.0f%% of late-turn prompts, want a large share", 100*s)
+	}
+}
+
+// The real-server options appear only when set, so existing traces stay
+// byte-for-byte the same; tool_choice goes only with tools.
+func TestGenerateRealServerOptions(t *testing.T) {
+	plain, _ := Generate(smallConfig())
+	for _, r := range plain {
+		if bytes.Contains(r.Body, []byte("tool_choice")) || bytes.Contains(r.Body, []byte("ignore_eos")) {
+			t.Fatalf("record %d has real-server options by default: %s", r.Index, r.Body)
+		}
+	}
+
+	cfg := smallConfig()
+	cfg.ToolChoice, cfg.IgnoreEOS = "none", true
+	recs, err := Generate(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range recs {
+		var req openai.ChatCompletionRequest
+		if err := json.Unmarshal(r.Body, &req); err != nil {
+			t.Fatal(err)
+		}
+		wantChoice := "none"
+		if req.Tools == nil {
+			wantChoice = ""
+		}
+		if req.ToolChoice != wantChoice || !req.IgnoreEOS {
+			t.Fatalf("record %d (%s): tool_choice %q ignore_eos %v", r.Index, r.Kind, req.ToolChoice, req.IgnoreEOS)
+		}
+	}
+}

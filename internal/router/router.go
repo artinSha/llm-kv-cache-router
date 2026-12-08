@@ -1,64 +1,45 @@
-// Package router defines how the gateway picks a backend for each request,
-// and holds the routing policies (round-robin now; least-loaded and
-// prefix-aware in later milestones).
+// Package router decides which backend handles each request. Each way of
+// deciding (a "policy") implements the Router interface.
 //
-// Design notes:
-//
-//   - The router is given only the candidate backends that may receive
-//     traffic. Health checking, circuit breaking and draining happen
-//     before routing and remove backends from the candidate list. Keeping
-//     them apart means each policy only answers "which of these?", and
-//     every policy gets failure handling for free.
-//
-//   - Policies must be deterministic: the same sequence of requests and
-//     candidate lists must produce the same choices. Benchmarks compare
-//     policies, and a random policy would make runs hard to reproduce. If a
-//     policy needs randomness it takes an explicit seed.
-//
-//   - Callers should pass candidates in a stable order (e.g. sorted by ID),
-//     because index-based policies like round-robin depend on that order.
+// Rules every policy follows:
+//   - It only chooses among the backends it's given. Unhealthy backends are
+//     removed from that list beforehand, so policies don't deal with failures.
+//   - Given the same requests in the same order, it makes the same choices.
+//     Benchmarks rely on this to be repeatable.
+//   - Backends are passed in the same order every time.
 package router
 
 import "errors"
 
-// Backend is one inference server in the pool.
+// Backend is one inference server.
 type Backend struct {
-	// ID is a stable name, used in metrics, logs and the prefix index.
-	ID string
-	// URL is the base URL requests are sent to, e.g. "http://10.0.0.5:8000".
-	URL string
+	ID  string // short stable name, used in logs and results
+	URL string // base URL, e.g. "http://10.0.0.5:8000"
 }
 
-// Request is what a policy knows about an incoming request. It holds only
-// what routing decisions need, not the full request body.
+// Request is what a policy knows about an incoming request.
 type Request struct {
-	// PromptTokens is the approximate prompt length in tokens.
-	PromptTokens int
-	// BlockHashes are the chained prefix hashes of the prompt
-	// (see package prefix). Used by prefix-aware routing.
-	BlockHashes []uint64
+	PromptTokens int      // approximate prompt length
+	BlockHashes  []uint64 // identifies the prompt's start (see package prefix)
 }
 
-// Router picks one backend for a request.
+// Router picks a backend for each request.
 type Router interface {
-	// Name identifies the policy in metrics and benchmark results.
 	Name() string
-	// Pick chooses a backend from candidates. It returns ErrNoBackends
-	// when candidates is empty. It must be safe for concurrent use.
+	// Pick chooses one of candidates, or returns ErrNoBackends if there
+	// are none. Safe to call from many goroutines at once.
 	Pick(req *Request, candidates []*Backend) (*Backend, error)
 }
 
-// Observer is implemented by policies that need to know what happens after
-// routing. Least-loaded routing counts in-flight requests; prefix-aware
-// routing records which backend now holds which prefix. The gateway calls
-// these hooks for any policy that implements them.
+// Observer is implemented by policies that need to know when requests
+// start and finish, for example to count each backend's current load.
+// The gateway calls these for any policy that has them.
 type Observer interface {
-	// Started is called just before the request is sent to b, so load
-	// counts include requests still waiting for a response.
+	// Started is called just before the request is sent to b.
 	Started(b *Backend, req *Request)
-	// Finished is called when the request to b ends. err is nil on success.
+	// Finished is called when the request ends; err is nil on success.
 	Finished(b *Backend, req *Request, err error)
 }
 
-// ErrNoBackends means there was no backend to route to.
+// ErrNoBackends means there was no backend to choose from.
 var ErrNoBackends = errors.New("router: no candidate backends")

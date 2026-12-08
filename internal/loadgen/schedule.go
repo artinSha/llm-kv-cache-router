@@ -1,6 +1,6 @@
 // Package loadgen replays a trace against the gateway and measures what
-// clients experience: time to first token, end-to-end latency, throughput
-// and cache hits.
+// clients see: time to first token, total time, throughput and cache hits
+// (see docs/GLOSSARY.md).
 package loadgen
 
 import (
@@ -8,17 +8,12 @@ import (
 	"time"
 )
 
-// PoissonArrivals returns n send times, as offsets from the start of the
-// run, for a Poisson process with the given mean rate (requests/second).
-// Gaps between arrivals are exponentially distributed.
+// PoissonArrivals returns n random send times (as offsets from the start)
+// averaging rate requests per second, like independent users arriving.
 //
-// This is what makes the load generator open-loop: send times are fixed
-// before the run starts, independent of how fast the system responds. A
-// closed-loop generator (send the next request when the previous one
-// finishes) slows down when the system slows down, which hides queueing
-// delay, the very thing we want to measure near saturation.
-//
-// The same seed and rate always produce the same schedule.
+// Times are fixed before the run, whatever the system's speed ("open-loop"
+// in docs/GLOSSARY.md), so a slow system builds up a queue and the delay
+// shows in the results. The same seed and rate give the same times.
 func PoissonArrivals(n int, rate float64, seed uint64) []time.Duration {
 	if n <= 0 || rate <= 0 {
 		return nil

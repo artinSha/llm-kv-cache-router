@@ -12,36 +12,28 @@ import (
 	"github.com/artinSha/llm-kv-cache-router/internal/openai"
 )
 
-// errTruncated means the backend's response ended early, after the
-// gateway had already sent the status line, so it can no longer answer
-// with an error status.
+// errTruncated means the backend's reply stopped partway, after the client
+// had already been told the request succeeded (status 200).
 var errTruncated = errors.New("backend response truncated")
 
 func isEventStream(h http.Header) bool {
 	return strings.HasPrefix(h.Get("Content-Type"), "text/event-stream")
 }
 
-// relaySSE forwards a Server-Sent Events stream one complete event at a
-// time, flushing after each.
+// relaySSE passes a streamed reply (SSE, see docs/GLOSSARY.md) to the
+// client one whole event at a time, sending each as soon as it's complete.
 //
-// Forwarding whole events, rather than raw bytes as they arrive, is what
-// makes failures clean. If the backend dies mid-stream, the client has
-// only ever seen complete events, so the gateway can drop the partial one
-// and append a well-formed error event. With byte-level copying the error
-// could land in the middle of a JSON chunk and corrupt it.
+// Passing whole events is what lets failures end cleanly: if the backend
+// dies mid-stream, the half-received event is dropped and a proper error
+// event is sent instead. Copying raw bytes could cut an event in half.
 //
-// A stream counts as complete only if the backend closes it at an event
-// boundary. A crashed backend shows up as io.ErrUnexpectedEOF (Go's HTTP
-// client reports a chunked body that ends without its final chunk that
-// way), or as a stream ending mid-event.
-func relaySSE(w http.ResponseWriter, body io.Reader) error {
-	flusher, _ := w.(http.Flusher)
-	flush := func() {
-		if flusher != nil {
-			flusher.Flush()
-		}
-	}
-
+// A backend that crashes shows up as io.ErrUnexpectedEOF, or as a stream
+// that ends in the middle of an event.
+//
+// onEvent, if not nil, is called with each event after it's sent (for
+// metrics).
+func relaySSE(w http.ResponseWriter, body io.Reader, onEvent func(event []byte)) error {
+	rc := http.NewResponseController(w) // to flush each event out at once
 	br := bufio.NewReaderSize(body, 32<<10)
 	var event bytes.Buffer
 	for {
@@ -55,7 +47,10 @@ func relaySSE(w http.ResponseWriter, body io.Reader) error {
 			if _, werr := w.Write(event.Bytes()); werr != nil {
 				return werr // client is gone; nobody to tell
 			}
-			flush()
+			rc.Flush()
+			if onEvent != nil {
+				onEvent(event.Bytes())
+			}
 			event.Reset()
 			continue
 		}
@@ -66,22 +61,21 @@ func relaySSE(w http.ResponseWriter, body io.Reader) error {
 		if err == io.EOF {
 			err = io.ErrUnexpectedEOF // ended mid-event
 		}
-		// Drop the partial event and end with an error event instead.
+		// Drop the half-received event and end with an error event.
 		writeSSEError(w, "upstream stream ended unexpectedly: "+err.Error())
-		flush()
+		rc.Flush()
 		return errors.Join(errTruncated, err)
 	}
 }
 
-// isBlankLine reports whether line is an SSE event terminator: an empty
-// line, with "\n" or "\r\n" ending.
+// isBlankLine reports whether line is empty ("\n" or "\r\n"), which marks
+// the end of an event.
 func isBlankLine(line []byte) bool {
 	return len(line) == 1 || (len(line) == 2 && line[0] == '\r')
 }
 
-// writeSSEError writes an error as an SSE event. The shape matches the
-// OpenAI error body, which the official client libraries recognise in a
-// stream and raise as an API error.
+// writeSSEError writes an error as a stream event, in the OpenAI error
+// format that client libraries recognise.
 func writeSSEError(w io.Writer, msg string) {
 	b, _ := json.Marshal(openai.ErrorResponse{Error: openai.ErrorDetail{Message: msg, Type: "upstream_error"}})
 	w.Write([]byte("data: "))
@@ -89,13 +83,11 @@ func writeSSEError(w io.Writer, msg string) {
 	w.Write([]byte("\n\n"))
 }
 
-// relayBody copies a non-streaming response body, flushing after every
-// read. A non-streaming body is a single JSON document, so there's no way
-// to append an error to it. If the copy fails, relayBody returns
-// errTruncated and the caller aborts the connection, so the client sees a
-// failed request instead of a cut-off body that looks complete.
+// relayBody copies a non-streamed reply to the client. Such a reply is a
+// single JSON document, so an error can't be added to its end. If copying
+// fails it returns errTruncated, and the caller drops the connection.
 func relayBody(w http.ResponseWriter, body io.Reader) error {
-	flusher, _ := w.(http.Flusher)
+	rc := http.NewResponseController(w)
 	buf := make([]byte, 32<<10)
 	for {
 		n, err := body.Read(buf)
@@ -103,9 +95,7 @@ func relayBody(w http.ResponseWriter, body io.Reader) error {
 			if _, werr := w.Write(buf[:n]); werr != nil {
 				return werr
 			}
-			if flusher != nil {
-				flusher.Flush()
-			}
+			rc.Flush()
 		}
 		if err == io.EOF {
 			return nil

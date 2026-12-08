@@ -1,0 +1,4 @@
+label,target_rate,throughput_rps,ok,errors,ttft_p50_ms,ttft_p99_ms,ttft_agent_p50_ms,ttft_agent_p99_ms,ttft_oneshot_p50_ms,ttft_oneshot_p99_ms,e2e_p50_ms,e2e_p99_ms,cache_hit_rate,max_send_lag_ms
+prefix,15,14.98,2027,0,101.8,946.9,117.2,962.4,31.5,46.6,2231.6,3076.9,0.8443,11.7
+prefix,20,19.83,2027,0,101.1,910.3,117.2,943.2,31.2,46.7,2231.1,3040.7,0.8467,15.4
+prefix,25,24.36,2027,0,151.7,1138.6,190.5,1186.6,37.7,770.7,2281.7,3268.5,0.8445,0.3

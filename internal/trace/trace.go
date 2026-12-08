@@ -1,19 +1,17 @@
-// Package trace defines the request traces the load generator replays, and
-// generates synthetic agent traces.
+// Package trace defines traces (lists of requests to replay in a benchmark)
+// and generates made-up agent traces.
 //
-// A trace is a JSON Lines file. Each line is one Record: a request body
-// exactly as it will be sent, plus labels saying which session and turn it
-// belongs to. Arrival *times* are not part of the trace. The load
-// generator assigns them at replay time from the target request rate, so
-// one trace can be replayed at many rates during a sweep.
+// A trace file has one JSON Record per line: the request body to send,
+// plus labels (which session and turn it belongs to). It holds no send
+// times; the load generator picks those, so one trace can be replayed at
+// any request rate.
 //
-// Because the load generator is open-loop (it sends at the scheduled time
-// whether or not earlier requests have finished), conversations are fixed
-// in the trace ahead of time, including the assistant replies. A real
-// agent waits for each reply before sending the next turn. The trace
-// interleaves many sessions so consecutive turns of one session are
-// spread out, but under overload a turn can still arrive before the
-// previous turn has finished.
+// Each conversation is written out in full in advance, replies included,
+// because the load generator doesn't wait for answers before sending more
+// (see "open-loop" in docs/GLOSSARY.md). A real agent would wait. Turns of
+// many sessions are mixed together to space each session's turns out, but
+// when the system is overloaded a turn can still arrive before the
+// previous one has finished.
 package trace
 
 import (
@@ -31,21 +29,13 @@ const (
 
 // Record is one request in a trace.
 type Record struct {
-	// Index is the request's position in the trace, from 0.
-	Index int `json:"i"`
-	// Kind is KindAgent or KindOneShot.
-	Kind string `json:"kind"`
-	// Session identifies the agent session; empty for one-shot requests.
-	Session string `json:"session,omitempty"`
-	// AgentType identifies the shared system prompt and tools the session
-	// uses. Sessions of the same type share a long common prefix.
-	AgentType int `json:"agent_type,omitempty"`
-	// Turn is the turn number within the session, from 1.
-	Turn int `json:"turn,omitempty"`
-	// Path is the API path, e.g. "/v1/chat/completions".
-	Path string `json:"path"`
-	// Body is the request body, sent as-is.
-	Body json.RawMessage `json:"body"`
+	Index     int             `json:"i"`                    // position in the trace, from 0
+	Kind      string          `json:"kind"`                 // KindAgent or KindOneShot
+	Session   string          `json:"session,omitempty"`    // agent session ID; empty for one-shot
+	AgentType int             `json:"agent_type,omitempty"` // which agent; same agent = same system prompt and tools
+	Turn      int             `json:"turn,omitempty"`       // turn number in the session, from 1
+	Path      string          `json:"path"`                 // e.g. "/v1/chat/completions"
+	Body      json.RawMessage `json:"body"`                 // request body, sent as-is
 }
 
 // Write writes records as JSON Lines.

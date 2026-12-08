@@ -1,0 +1,38 @@
+{
+  "policy": "prefix",
+  "rate": 50,
+  "gateway_flags": "",
+  "kill_at_s": 20.041,
+  "restart_at_s": 30.077,
+  "requests": 1943,
+  "errors": 7,
+  "errors_in_flight_at_kill": 7,
+  "errors_sent_after_kill": 0,
+  "last_failed_sent_vs_kill_s": -0.052,
+  "error_kinds": [
+    [
+      "stream error: upstream stream ended unexpectedly: unexpected EOF",
+      7
+    ]
+  ],
+  "ttft_p99_ms_before_kill": 256.1,
+  "ttft_p99_ms_first_5s_after_kill": 237.6,
+  "ttft_p99_ms_after_that": 246.4,
+  "gateway_events": [
+    {
+      "t": 20.044,
+      "event": "circuit breaker opened",
+      "backend": "b1"
+    },
+    {
+      "t": 21.819,
+      "event": "backend down",
+      "backend": "b1"
+    },
+    {
+      "t": 31.819,
+      "event": "backend up",
+      "backend": "b1"
+    }
+  ]
+}

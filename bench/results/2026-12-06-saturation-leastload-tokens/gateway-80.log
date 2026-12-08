@@ -1,0 +1,1 @@
+time=2026-12-06T13:44:36.620-07:00 level=INFO msg="gateway listening" addr=127.0.0.1:19000 policy=leastload-tokens backends="[b0 b1 b2 b3]"

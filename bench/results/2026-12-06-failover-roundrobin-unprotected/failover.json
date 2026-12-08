@@ -1,0 +1,26 @@
+{
+  "policy": "roundrobin",
+  "rate": 50,
+  "gateway_flags": "-health-interval 0 -retries 0",
+  "kill_at_s": 20.045,
+  "restart_at_s": null,
+  "requests": 1943,
+  "errors": 235,
+  "errors_in_flight_at_kill": 8,
+  "errors_sent_after_kill": 227,
+  "last_failed_sent_vs_kill_s": 17.95,
+  "error_kinds": [
+    [
+      "status N: {\"error\":{\"message\":\"backend bN unreachable\",\"type\":\"server_error\"}}",
+      227
+    ],
+    [
+      "stream error: upstream stream ended unexpectedly: unexpected EOF",
+      8
+    ]
+  ],
+  "ttft_p99_ms_before_kill": 249.0,
+  "ttft_p99_ms_first_5s_after_kill": 228.8,
+  "ttft_p99_ms_after_that": 260.8,
+  "gateway_events": []
+}
